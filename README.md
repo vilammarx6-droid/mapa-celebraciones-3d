@@ -10,9 +10,9 @@ Plataforma web 3D interactiva para descubrir cómo se celebran las tradiciones e
 
 ## Arquitectura
 
-- **Frontend (`src/`):** React 19 + Vite + Tailwind CSS v4 + `react-globe.gl` / `three` (`React.lazy`, texturas satelitales `.webp` con relieve topográfico y luciérnagas doradas en Canvas), diseñado siguiendo las 9 pasadas de `heydamir/unslop` (superficies verde bosque cálidas, tipografía serif/humanista, cero emojis y una sola acción primaria por pantalla).
-- **Motor de Audio (`src/utils/soundEngine.js`):** Web Audio API 100% sintetizada en código (0 MP3s): pad armónico cálido, campanillas pentatónicas según latitud al explorar puntos, *whoosh* de vuelo espacial, chispas reactivas, silbido de bengala y golpe con crujido de carbón.
-- **Backend (`server.js`):** Express endurecido (`helmet` CSP, `compression`, CORS restringido, rate-limit, caché estricto, 404 explícito) + **Firebase Admin SDK** como única autoridad de escritura hacia Firestore (`POST /api/launch-bengala` y `POST /api/suggestions`).
+- **Frontend (`src/`):** React 19 + Vite + Tailwind CSS v4 + `react-globe.gl` / `three` (`React.lazy`, texturas satelitales `.webp` con relieve topográfico, **5,000+ ubicaciones reales** en `public/data/world-festivals-5000.json` con clustering inteligente a 60 FPS sin gastar lecturas de Firestore, 12 pines HTML flotantes y Rincón de Guardianes Interactivos con nieve, chispas y tipografía `Fredoka` + `Plus Jakarta Sans`).
+- **Audio Real (`src/utils/audioPlayer.js`):** Reproductor `<audio>` limpio en bucle para `/audio/ambiente.mp3` (generado con Google Flow Music, sin osciladores ni pitidos sintéticos).
+- **Backend (`server.js`):** Express endurecido (`helmet` CSP, `compression`, CORS restringido, rate-limit, caché estricto, 404 explícito) + **Firebase Admin SDK** como única autoridad de escritura y borrado (`POST /api/launch-bengala`, `POST /api/suggestions`, `DELETE /api/admin/bengalas/:id`, `DELETE /api/admin/festividades/:id`).
 - **Seguridad (`firestore.rules`):** `bengalas` y `sugerencias` con `allow write: if false;` en cliente; `config` y `festividades` editables solo por el administrador autorizado.
 
 ---
