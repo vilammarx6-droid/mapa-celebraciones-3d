@@ -345,24 +345,42 @@ export default function AdminPage() {
     if (!window.confirm(`¿Eliminar permanentemente «${fest.titulo}» (${fest.distritoOSede})?`)) {
       return;
     }
-    await deleteFestividad(fest.id);
-    setNotice(`Festividad «${fest.titulo}» eliminada`);
+    setNotice('');
+    try {
+      await deleteFestividad(fest.id);
+      setNotice(`Festividad «${fest.titulo}» eliminada definitivamente`);
+    } catch (err) {
+      setNotice(`Error al eliminar festividad: ${err.message}`);
+    }
   };
 
   const handleDiscardSugerencia = async (sug) => {
     if (!window.confirm(`¿Descartar la sugerencia «${sug.nombre}»?`)) {
       return;
     }
-    await updateSugerenciaEstado(sug.id, 'descartada');
-    setNotice(`Sugerencia «${sug.nombre}» marcada como descartada`);
+    try {
+      await updateSugerenciaEstado(sug.id, 'descartada');
+      setNotice(`Sugerencia «${sug.nombre}» marcada como descartada`);
+    } catch (err) {
+      setNotice(`Error al descartar: ${err.message}`);
+    }
   };
 
   const handleDeleteBengala = async (b) => {
     if (!window.confirm(`¿Eliminar la bengala de ${b.alias} («${String(b.mensaje || '').slice(0, 50)}»)?`)) {
       return;
     }
-    await deleteBengala(b.id);
-    setNotice('Bengala eliminada');
+    setNotice('');
+    try {
+      const res = await deleteBengala(b.id);
+      setNotice(
+        res?.subtractedPoints
+          ? `Bengala eliminada (-${res.subtractedPoints} pts descontados de la sede)`
+          : 'Bengala eliminada definitivamente'
+      );
+    } catch (err) {
+      setNotice(`Error al eliminar bengala: ${err.message}`);
+    }
   };
 
   const handleSeedInitial = async () => {
@@ -644,10 +662,10 @@ export default function AdminPage() {
                     <td className="py-2.5 pr-3 text-[#b6d1c6] whitespace-nowrap">
                       {f.guardian || 'Auto'}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[11px] text-[#b6d1c6] whitespace-nowrap">
+                    <td className="py-2.5 pr-3 tabular-nums text-[11px] text-[#d9f2ec] whitespace-nowrap">
                       {String(f.fechaISO).slice(0, 10)}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[11px] text-[#7ea597] whitespace-nowrap">
+                    <td className="py-2.5 pr-3 tabular-nums text-[11px] text-[#99cfc4] whitespace-nowrap">
                       {Number(f.lat).toFixed(2)}, {Number(f.lng).toFixed(2)}
                     </td>
                     <td className="py-2.5 text-right whitespace-nowrap">
@@ -834,7 +852,7 @@ export default function AdminPage() {
                     <tbody className="divide-y divide-[#f2f7f4]/10">
                       {previewRows.slice(0, 200).map((r) => (
                         <tr key={r.rowNum}>
-                          <td className="p-2.5 font-mono tabular-nums">#{r.rowNum}</td>
+                          <td className="p-2.5 tabular-nums">#{r.rowNum}</td>
                           <td className="p-2.5">
                             {r.valid ? (
                               <span className="text-[#34d399] inline-flex items-center gap-1">
@@ -847,11 +865,11 @@ export default function AdminPage() {
                             )}
                           </td>
                           <td className="p-2.5">{r.data.titulo || '—'}</td>
-                          <td className="p-2.5 text-[#b6d1c6]">
+                          <td className="p-2.5 text-[#d9f2ec]">
                             {r.data.distritoOSede || '—'}
                             {r.data.pais ? ` · ${r.data.pais}` : ''}
                           </td>
-                          <td className="p-2.5 font-mono tabular-nums">
+                          <td className="p-2.5 tabular-nums">
                             {Number.isNaN(r.data.lat) ? '—' : r.data.lat},{' '}
                             {Number.isNaN(r.data.lng) ? '—' : r.data.lng}
                           </td>
@@ -1112,7 +1130,7 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label htmlFor="admin-fecha" className="block text-xs text-[#b6d1c6] mb-1">
+                <label htmlFor="admin-fecha" className="block text-xs text-[#d9f2ec] mb-1">
                   Fecha / Hora ISO
                 </label>
                 <input
@@ -1120,13 +1138,13 @@ export default function AdminPage() {
                   required
                   value={form.fechaISO}
                   onChange={(e) => setForm({ ...form, fechaISO: e.target.value })}
-                  className="w-full rounded-lg bg-[#07231c] border border-[#f2f7f4]/14 px-3 py-2 text-xs font-mono text-[#f2f7f4]"
+                  className="w-full rounded-xl bg-[#0b253a] border border-[#fbbf24]/25 px-3 py-2 text-xs tabular-nums text-[#fffbeb]"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label htmlFor="admin-lat" className="block text-xs text-[#b6d1c6] mb-1">
+                  <label htmlFor="admin-lat" className="block text-xs text-[#d9f2ec] mb-1">
                     Latitud
                   </label>
                   <input
@@ -1137,11 +1155,11 @@ export default function AdminPage() {
                     placeholder="-13.5319"
                     value={form.lat}
                     onChange={(e) => setForm({ ...form, lat: e.target.value })}
-                    className="w-full rounded-lg bg-[#07231c] border border-[#f2f7f4]/14 px-2.5 py-2 text-xs font-mono text-[#f2f7f4]"
+                    className="w-full rounded-xl bg-[#0b253a] border border-[#fbbf24]/25 px-2.5 py-2 text-xs tabular-nums text-[#fffbeb]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="admin-lng" className="block text-xs text-[#b6d1c6] mb-1">
+                  <label htmlFor="admin-lng" className="block text-xs text-[#d9f2ec] mb-1">
                     Longitud
                   </label>
                   <input
@@ -1152,7 +1170,7 @@ export default function AdminPage() {
                     placeholder="-71.9675"
                     value={form.lng}
                     onChange={(e) => setForm({ ...form, lng: e.target.value })}
-                    className="w-full rounded-lg bg-[#07231c] border border-[#f2f7f4]/14 px-2.5 py-2 text-xs font-mono text-[#f2f7f4]"
+                    className="w-full rounded-xl bg-[#0b253a] border border-[#fbbf24]/25 px-2.5 py-2 text-xs tabular-nums text-[#fffbeb]"
                   />
                 </div>
                 <div>

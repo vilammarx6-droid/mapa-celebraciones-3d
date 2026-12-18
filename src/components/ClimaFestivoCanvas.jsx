@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 
 /**
- * Ultralight canvas overlay drawing warm drifting golden (#fbbf24) and emerald (#34d399)
- * fireflies/sparks around the globe. Pauses when hidden or when prefers-reduced-motion is enabled.
+ * Cheerful, bright snowfall and golden festive sparks drifting across the screen.
+ * Toggled by the "Clima Festivo" button and pauses automatically when hidden or reduced-motion.
  */
-export default function WarmFirefliesCanvas() {
+export default function ClimaFestivoCanvas({ enabled = true }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -12,6 +12,11 @@ export default function WarmFirefliesCanvas() {
     if (!canvas || typeof window === 'undefined') return undefined;
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
+
+    if (!enabled) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return undefined;
+    }
 
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let reducedMotion = Boolean(mq?.matches);
@@ -31,24 +36,28 @@ export default function WarmFirefliesCanvas() {
     };
     resize();
 
-    const COUNT = width < 640 ? 18 : 30;
-    const particles = Array.from({ length: COUNT }, (_, i) => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      r: 1.2 + Math.random() * 2.1,
-      vy: 0.16 + Math.random() * 0.28,
-      swayAmp: 0.25 + Math.random() * 0.45,
-      phase: Math.random() * Math.PI * 2,
-      phaseSpeed: 0.012 + Math.random() * 0.018,
-      color: i % 3 === 0 ? '#34d399' : '#fbbf24',
-      baseAlpha: 0.35 + Math.random() * 0.45,
-    }));
+    const COUNT = width < 640 ? 40 : 68;
+    const items = Array.from({ length: COUNT }, (_, i) => {
+      const isSpark = i % 3 === 0;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: isSpark ? 2.2 + Math.random() * 2.6 : 2.8 + Math.random() * 4.4,
+        vy: isSpark ? -(0.35 + Math.random() * 0.45) : 0.45 + Math.random() * 0.75,
+        vx: (Math.random() - 0.5) * 0.45,
+        phase: Math.random() * Math.PI * 2,
+        phaseSpeed: 0.015 + Math.random() * 0.02,
+        isSpark,
+        color: isSpark ? (i % 6 === 0 ? '#fbbf24' : '#38bdf8') : '#fffbeb',
+        baseAlpha: isSpark ? 0.55 + Math.random() * 0.35 : 0.45 + Math.random() * 0.4,
+      };
+    });
 
     const drawStatic = () => {
       ctx.clearRect(0, 0, width, height);
-      for (const p of particles) {
+      for (const p of items) {
         ctx.save();
-        ctx.globalAlpha = p.baseAlpha * 0.7;
+        ctx.globalAlpha = p.baseAlpha * 0.65;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -64,22 +73,25 @@ export default function WarmFirefliesCanvas() {
         return;
       }
       ctx.clearRect(0, 0, width, height);
-      for (const p of particles) {
+      for (const p of items) {
         p.phase += p.phaseSpeed;
-        p.y -= p.vy;
-        p.x += Math.sin(p.phase) * p.swayAmp;
+        p.y += p.vy;
+        p.x += p.vx + Math.sin(p.phase) * 0.38;
 
-        if (p.y < -12) {
-          p.y = height + 12;
+        if (p.vy > 0 && p.y > height + 14) {
+          p.y = -14;
+          p.x = Math.random() * width;
+        } else if (p.vy < 0 && p.y < -14) {
+          p.y = height + 14;
           p.x = Math.random() * width;
         }
-        if (p.x < -12) p.x = width + 12;
-        if (p.x > width + 12) p.x = -12;
+        if (p.x < -14) p.x = width + 14;
+        if (p.x > width + 14) p.x = -14;
 
-        const twinkle = 0.55 + 0.45 * Math.sin(p.phase * 1.4);
+        const twinkle = 0.65 + 0.35 * Math.sin(p.phase * 1.5);
         ctx.save();
         ctx.globalAlpha = p.baseAlpha * twinkle;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = p.isSpark ? 12 : 6;
         ctx.shadowColor = p.color;
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -90,13 +102,10 @@ export default function WarmFirefliesCanvas() {
       rafId = window.requestAnimationFrame(loop);
     };
 
-    if (reducedMotion) {
-      drawStatic();
-    } else {
-      rafId = window.requestAnimationFrame(loop);
-    }
+    if (reducedMotion) drawStatic();
+    else rafId = window.requestAnimationFrame(loop);
 
-    const handleVisibility = () => {
+    const onVisibility = () => {
       if (!document.hidden && !reducedMotion && !rafId) {
         rafId = window.requestAnimationFrame(loop);
       } else if (document.hidden && rafId) {
@@ -105,7 +114,7 @@ export default function WarmFirefliesCanvas() {
       }
     };
 
-    const handleMotion = (e) => {
+    const onMotion = (e) => {
       reducedMotion = e.matches;
       if (reducedMotion && rafId) {
         window.cancelAnimationFrame(rafId);
@@ -117,22 +126,24 @@ export default function WarmFirefliesCanvas() {
     };
 
     window.addEventListener('resize', resize);
-    document.addEventListener('visibilitychange', handleVisibility);
-    mq?.addEventListener?.('change', handleMotion);
+    document.addEventListener('visibilitychange', onVisibility);
+    mq?.addEventListener?.('change', onMotion);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      mq?.removeEventListener?.('change', handleMotion);
+      document.removeEventListener('visibilitychange', onVisibility);
+      mq?.removeEventListener?.('change', onMotion);
     };
-  }, []);
+  }, [enabled]);
+
+  if (!enabled) return null;
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-[1] pointer-events-none"
+      className="fixed inset-0 z-[5] pointer-events-none"
     />
   );
 }

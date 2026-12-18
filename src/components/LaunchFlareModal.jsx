@@ -102,6 +102,8 @@ export default function LaunchFlareModal({
         festividadId: eventoActivo.id,
         destinoFiesta: eventoActivo.titulo,
         destinoSede: eventoActivo.distritoOSede,
+        fechaISO: eventoActivo.fechaISO,
+        categoria: eventoActivo.categoria,
         guardian: guardian.nombre,
         mensaje: cleanMsg,
         clientTag,
@@ -130,7 +132,7 @@ export default function LaunchFlareModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#041410]/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#071826]/85 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="launch-flare-modal-title"

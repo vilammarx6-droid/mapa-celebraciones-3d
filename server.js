@@ -60,6 +60,7 @@ app.use(
           'https://firestore.googleapis.com',
         ],
         frameSrc: ["'self'", 'https://*.firebaseapp.com', 'https://accounts.google.com'],
+        mediaSrc: ["'self'", 'blob:', 'data:'],
         workerSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
@@ -75,7 +76,7 @@ app.use(
       }
       return cb(null, false);
     },
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
@@ -414,14 +415,31 @@ ${cleanMsg}
 
       if (festividadId) {
         const festRef = adminDb.collection('festividades').doc(festividadId);
-        batch.set(
-          festRef,
-          {
+        const existingFest = await festRef.get();
+        if (existingFest.exists) {
+          batch.update(festRef, {
             energiaTotal: FieldValue.increment(puntosEnergia),
             totalBengalas: FieldValue.increment(1),
-          },
-          { merge: true }
-        );
+          });
+        } else {
+          batch.set(festRef, {
+            id: festividadId,
+            titulo: cleanDestino,
+            subtitulo: 'Celebración iluminada en el mapa mundial',
+            distritoOSede: cleanSede,
+            categoria: sanitizeText(body.categoria || 'Grandes Capitales', 50),
+            guardian: guardianName,
+            fechaISO: String(body.fechaISO || '2026-12-25T20:00:00Z').slice(0, 32),
+            lat: endLat,
+            lng: endLng,
+            colorArco: '#fbbf24',
+            estado: 'activa',
+            fijadaEnPortada: false,
+            oculta: false,
+            energiaTotal: puntosEnergia,
+            totalBengalas: 1,
+          });
+        }
       }
 
       await batch.commit();
@@ -554,16 +572,99 @@ app.post('/api/suggestions', async (req, res) => {
 });
 
 // Real server-side Firebase ID token verification for /admin
-app.post('/api/verify-admin', async (req, res) => {
-  const idToken = String(req.body?.idToken || '').trim();
-  if (!idToken) return res.status(401).json({ authorized: false });
+async function verifyAdminBearer(req, res) {
+  const authHeader = String(req.headers.authorization || '');
+  const idToken = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : String(req.body?.idToken || '').trim();
+  if (!idToken) {
+    res.status(401).json({ authorized: false, error: 'Se requiere token de administrador.' });
+    return null;
+  }
   try {
     const decoded = await adminAuth.verifyIdToken(idToken);
     const email = String(decoded.email || '').trim().toLowerCase();
-    const authorized = Boolean(email && ADMIN_EMAILS.includes(email));
-    return res.status(authorized ? 200 : 403).json({ authorized });
+    if (!email || !ADMIN_EMAILS.includes(email)) {
+      res.status(403).json({ authorized: false, error: 'Acceso restringido para administradores.' });
+      return null;
+    }
+    return decoded;
   } catch {
-    return res.status(401).json({ authorized: false });
+    res.status(401).json({ authorized: false, error: 'Token de sesión inválido o expirado.' });
+    return null;
+  }
+}
+
+app.post('/api/verify-admin', async (req, res) => {
+  const decoded = await verifyAdminBearer(req, res);
+  if (!decoded) return;
+  return res.status(200).json({ authorized: true, email: decoded.email });
+});
+
+// Server-authoritative admin DELETE for bengalas (subtracts energiaTotal safely in transaction)
+app.delete('/api/admin/bengalas/:id', async (req, res) => {
+  const decoded = await verifyAdminBearer(req, res);
+  if (!decoded) return;
+
+  const flareId = String(req.params.id || '').trim();
+  if (!flareId) {
+    return res.status(400).json({ error: 'ID de bengala inválido.' });
+  }
+
+  try {
+    const flareRef = adminDb.collection('bengalas').doc(flareId);
+    let subtractedPoints = 0;
+
+    await adminDb.runTransaction(async (tx) => {
+      const flareSnap = await tx.get(flareRef);
+      if (!flareSnap.exists) return;
+
+      const data = flareSnap.data() || {};
+      const pts = Number(
+        data.puntosEnergia ?? (data.esLegendaria || Number(data.puntaje) >= 90 ? 3 : 1)
+      );
+      subtractedPoints = Number.isNaN(pts) || pts < 0 ? 1 : pts;
+
+      if (data.festividadId) {
+        const festRef = adminDb.collection('festividades').doc(String(data.festividadId));
+        const festSnap = await tx.get(festRef);
+        if (festSnap.exists) {
+          const fData = festSnap.data() || {};
+          const nextEnergia = Math.max(0, Number(fData.energiaTotal || 0) - subtractedPoints);
+          const nextTotal = Math.max(0, Number(fData.totalBengalas || 0) - 1);
+          tx.update(festRef, {
+            energiaTotal: nextEnergia,
+            totalBengalas: nextTotal,
+          });
+        }
+      }
+
+      tx.delete(flareRef);
+    });
+
+    return res.json({ ok: true, id: flareId, subtractedPoints });
+  } catch (err) {
+    console.error('Admin delete bengala error:', err?.message || err);
+    return res.status(503).json({ error: 'No se pudo eliminar la bengala en este momento.' });
+  }
+});
+
+// Server-authoritative admin DELETE for festividades
+app.delete('/api/admin/festividades/:id', async (req, res) => {
+  const decoded = await verifyAdminBearer(req, res);
+  if (!decoded) return;
+
+  const festId = String(req.params.id || '').trim();
+  if (!festId) {
+    return res.status(400).json({ error: 'ID de festividad inválido.' });
+  }
+
+  try {
+    await adminDb.collection('festividades').doc(festId).delete();
+    return res.json({ ok: true, id: festId });
+  } catch (err) {
+    console.error('Admin delete festividad error:', err?.message || err);
+    return res.status(503).json({ error: 'No se pudo eliminar la festividad en este momento.' });
   }
 });
 

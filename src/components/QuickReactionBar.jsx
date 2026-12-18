@@ -1,18 +1,18 @@
 import React, { useRef, useState } from 'react';
 import { Flame, PartyPopper, Sparkles } from 'lucide-react';
-import { playSparkReaction } from '../utils/soundEngine';
+import { playOptionalAudioCue } from '../utils/audioPlayer';
 
 const REACTIONS = [
-  { id: 'calor', label: 'Calor', Icon: Flame },
-  { id: 'chispa', label: 'Chispa', Icon: Sparkles },
-  { id: 'fiesta', label: 'Fiesta', Icon: PartyPopper },
+  { id: 'calor', label: 'Calor', Icon: Flame, tint: 'text-[#fb923c] hover:border-[#fb923c]' },
+  { id: 'chispa', label: 'Chispa', Icon: Sparkles, tint: 'text-[#fbbf24] hover:border-[#fbbf24]' },
+  { id: 'fiesta', label: 'Fiesta', Icon: PartyPopper, tint: 'text-[#34d399] hover:border-[#34d399]' },
 ];
 
-const COOLDOWN_MS = 900;
+const COOLDOWN_MS = 750;
 
 /**
  * Shared 1-click quick reaction bar (Calor / Chispa / Fiesta) with local cooldown
- * so visitors can react smoothly without touching Firestore quota.
+ * so visitors can react playfully without touching Firestore quota.
  */
 export default function QuickReactionBar({
   targetId,
@@ -35,7 +35,7 @@ export default function QuickReactionBar({
     setActiveKind(kind);
     setTimeout(() => setActiveKind((curr) => (curr === kind ? null : curr)), 380);
 
-    playSparkReaction(kind);
+    playOptionalAudioCue('/audio/spark.mp3', 0.35);
 
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX || rect.left + rect.width / 2;
@@ -45,11 +45,11 @@ export default function QuickReactionBar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-1.5"
       role="group"
       aria-label="Reacciones rápidas"
     >
-      {REACTIONS.map(({ id, label, Icon }) => {
+      {REACTIONS.map(({ id, label, Icon, tint }) => {
         const count = counts[id] || 0;
         const isPopping = activeKind === id;
         return (
@@ -58,18 +58,18 @@ export default function QuickReactionBar({
             type="button"
             onClick={(e) => handleTap(e, id)}
             aria-label={`Reaccionar con ${label}`}
-            className={`inline-flex items-center gap-1.5 rounded-lg border transition-[colors,transform] duration-150 cursor-pointer active:scale-[0.97] ${
-              compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+            className={`inline-flex items-center gap-1.5 rounded-xl border transition-all duration-150 cursor-pointer active:scale-95 ${
+              compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
             } ${
               isPopping
-                ? 'bg-[#17483a] border-[#f59e0b]/50 text-[#f2f7f4]'
-                : 'bg-[#0b2820]/80 border-[#f2f7f4]/10 text-[#b6d1c6] hover:text-[#f2f7f4] hover:border-[#f2f7f4]/25'
+                ? 'bg-[#ef4444]/25 border-[#fbbf24] text-[#fffbeb] scale-105'
+                : `bg-[#0b253a]/80 border-[#fbbf24]/25 text-[#d9f2ec] ${tint}`
             }`}
           >
-            <Icon className="w-3.5 h-3.5 text-[#7ea597] shrink-0" strokeWidth={1.5} />
-            <span>{label}</span>
+            <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-medium">{label}</span>
             {count > 0 && (
-              <span className="font-mono tabular-nums text-[11px] text-[#f59e0b]">
+              <span className="tabular-nums font-bold text-[11px] text-[#fbbf24]">
                 {count}
               </span>
             )}

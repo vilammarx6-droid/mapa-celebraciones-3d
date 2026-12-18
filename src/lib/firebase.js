@@ -73,4 +73,13 @@ export async function getAuthBearerToken() {
   }
 }
 
+export async function getAdminBearerToken() {
+  if (!isFirebaseConfigured || !auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken(true);
+  } catch {
+    return null;
+  }
+}
+
 export { app, db, auth, googleProvider };

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Globe from 'react-globe.gl';
 import * as THREE from 'three';
-import { playPointChime, playSpaceWhoosh } from '../utils/soundEngine';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -28,6 +27,15 @@ function isValidCoord(lat, lng) {
   return la >= -90 && la <= 90 && ln >= -180 && ln <= 180;
 }
 
+// Fast spherical distance approximation in degrees for viewport clustering
+function approxAngularDistDeg(lat1, lng1, lat2, lng2) {
+  const dLat = lat1 - lat2;
+  let dLng = Math.abs(lng1 - lng2);
+  if (dLng > 180) dLng = 360 - dLng;
+  const cosMid = Math.cos(((lat1 + lat2) * Math.PI) / 360);
+  return Math.hypot(dLat, dLng * cosMid);
+}
+
 export default function GameGlobe({
   eventoActivo,
   puntosActivos = [],
@@ -41,26 +49,113 @@ export default function GameGlobe({
 }) {
   const containerRef = useRef(null);
   const globeRef = useRef(null);
-  const lastHoveredIdRef = useRef(null);
+  const onSelectRef = useRef(onSelectEvento);
+  onSelectRef.current = onSelectEvento;
+
   const [size, setSize] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 720,
   }));
 
+  const [cameraPov, setCameraPov] = useState({
+    lat: -14.4455,
+    lng: -72.0844,
+    altitude: 2.0,
+  });
+
   const globeMaterial = useMemo(() => {
     return new THREE.MeshPhongMaterial({
       bumpScale: 12,
-      specular: new THREE.Color('#10b981'),
-      shininess: 16,
+      specular: new THREE.Color('#38bdf8'),
+      shininess: 22,
     });
   }, []);
 
-  // World constellation: ALL active festivities from Firestore as fine luminous points
-  const validPoints = useMemo(() => {
-    return puntosActivos.filter((p) => isValidCoord(p.lat, p.lng));
-  }, [puntosActivos]);
+  // Smart zoom-based clustering across 5,000+ real world locations for locked 60 FPS with pointsMerge={false}
+  const visiblePoints = useMemo(() => {
+    const featured = [];
+    const catalog = [];
 
-  // High parabolic luminous flares filtering out any invalid or (0, 0) coordinates
+    for (const p of puntosActivos) {
+      if (!isValidCoord(p.lat, p.lng)) continue;
+      if (!p.isWorldCatalog || p.id === eventoActivo?.id || Number(p.energiaTotal || 0) > 0) {
+        featured.push({ ...p, isFeaturedPoint: true });
+      } else {
+        catalog.push(p);
+      }
+    }
+
+    const alt = cameraPov.altitude || 2.0;
+    const camLat = Number(cameraPov.lat || 0);
+    const camLng = Number(cameraPov.lng || 0);
+
+    // Pick spatial clustering & viewport cone based on zoom altitude
+    let resultCatalog = [];
+    if (alt >= 1.65) {
+      const cell = 5.5;
+      const seenCell = new Set();
+      for (const p of catalog) {
+        const key = `${Math.round(Number(p.lat) / cell)}:${Math.round(Number(p.lng) / cell)}`;
+        if (!seenCell.has(key)) {
+          seenCell.add(key);
+          resultCatalog.push(p);
+          if (resultCatalog.length >= 780) break;
+        }
+      }
+    } else if (alt >= 1.12) {
+      const cell = 2.0;
+      const seenCell = new Set();
+      for (const p of catalog) {
+        if (approxAngularDistDeg(Number(p.lat), Number(p.lng), camLat, camLng) > 68) continue;
+        const key = `${Math.round(Number(p.lat) / cell)}:${Math.round(Number(p.lng) / cell)}`;
+        if (!seenCell.has(key)) {
+          seenCell.add(key);
+          resultCatalog.push(p);
+          if (resultCatalog.length >= 880) break;
+        }
+      }
+    } else {
+      for (const p of catalog) {
+        if (approxAngularDistDeg(Number(p.lat), Number(p.lng), camLat, camLng) <= 38) {
+          resultCatalog.push(p);
+          if (resultCatalog.length >= 960) break;
+        }
+      }
+    }
+
+    return [...featured, ...resultCatalog];
+  }, [puntosActivos, eventoActivo?.id, cameraPov]);
+
+  // Top 12 hottest / priority celebrations as animated floating HTML markers
+  const hotMarkers = useMemo(() => {
+    const candidates = puntosActivos.filter(
+      (p) => !p.isWorldCatalog && isValidCoord(p.lat, p.lng)
+    );
+    const sorted = [...candidates].sort((a, b) => {
+      const eDiff = Number(b.energiaTotal || 0) - Number(a.energiaTotal || 0);
+      if (eDiff !== 0) return eDiff;
+      if (Boolean(b.fijadaEnPortada) !== Boolean(a.fijadaEnPortada)) {
+        return b.fijadaEnPortada ? 1 : -1;
+      }
+      if (a.categoria === 'Grandes Capitales' && b.categoria !== 'Grandes Capitales') return -1;
+      return 0;
+    });
+
+    // Deduplicate nearby coordinates slightly so the 12 floating pills don't overlap each other
+    const picked = [];
+    for (const ev of sorted) {
+      if (picked.length >= 12) break;
+      const tooClose = picked.some(
+        (p) => approxAngularDistDeg(Number(p.lat), Number(p.lng), Number(ev.lat), Number(ev.lng)) < 5
+      );
+      if (!tooClose || ev.id === eventoActivo?.id) {
+        picked.push(ev);
+      }
+    }
+    return picked;
+  }, [puntosActivos, eventoActivo?.id]);
+
+  // Big vibrant parabolic arcs
   const arcosActivos = useMemo(() => {
     const secondary = bengalas
       .filter(
@@ -69,17 +164,17 @@ export default function GameGlobe({
           isValidCoord(b.startLat, b.startLng) &&
           isValidCoord(b.endLat, b.endLng)
       )
-      .slice(0, 15)
+      .slice(0, 16)
       .map((b) => ({
         startLat: Number(b.startLat),
         startLng: Number(b.startLng),
         endLat: Number(b.endLat),
         endLng: Number(b.endLng),
         color: heroFlare
-          ? ['rgba(16,185,129,0.2)', 'rgba(232,121,249,0.16)']
+          ? ['rgba(239,68,68,0.28)', 'rgba(251,191,36,0.24)']
           : b.esLegendaria
-            ? ['#f59e0b', '#e879f9']
-            : ['#10b981', '#e879f9', '#f59e0b'],
+            ? ['#fbbf24', '#ef4444', '#22d3ee']
+            : ['#ef4444', '#fbbf24', '#22d3ee'],
       }));
 
     if (
@@ -92,7 +187,7 @@ export default function GameGlobe({
         startLng: Number(heroFlare.startLng),
         endLat: Number(heroFlare.endLat),
         endLng: Number(heroFlare.endLng),
-        color: ['#10b981', '#e879f9', '#f59e0b'],
+        color: ['#ef4444', '#fbbf24', '#22d3ee'],
       });
     }
     return secondary;
@@ -167,27 +262,49 @@ export default function GameGlobe({
 
     const scene = globe.scene?.();
     if (scene && !scene.userData.pulseLightsConfigured) {
-      const emeraldLight = new THREE.DirectionalLight('#10b981', 1.45);
-      emeraldLight.position.set(180, 120, 140);
-      scene.add(emeraldLight);
+      const cyanLight = new THREE.DirectionalLight('#38bdf8', 1.45);
+      cyanLight.position.set(180, 120, 140);
+      scene.add(cyanLight);
 
-      const goldLight = new THREE.DirectionalLight('#f59e0b', 1.05);
+      const goldLight = new THREE.DirectionalLight('#fbbf24', 1.25);
       goldLight.position.set(-160, -70, 110);
       scene.add(goldLight);
 
-      const ambient = new THREE.AmbientLight('#a7f3d0', 0.68);
+      const ambient = new THREE.AmbientLight('#e2f1f8', 0.85);
       scene.add(ambient);
 
       scene.userData.pulseLightsConfigured = true;
     }
 
     const controls = globe.controls?.();
+    let povTimer = null;
+    const onControlChange = () => {
+      if (povTimer) return;
+      povTimer = setTimeout(() => {
+        povTimer = null;
+        const pov = globeRef.current?.pointOfView?.();
+        if (pov && !Number.isNaN(pov.altitude)) {
+          setCameraPov((prev) => {
+            if (
+              Math.abs(prev.altitude - pov.altitude) < 0.08 &&
+              Math.abs(prev.lat - pov.lat) < 4 &&
+              Math.abs(prev.lng - pov.lng) < 4
+            ) {
+              return prev;
+            }
+            return { lat: pov.lat, lng: pov.lng, altitude: pov.altitude };
+          });
+        }
+      }, 220);
+    };
+
     if (controls) {
       controls.autoRotate = !prefersReducedMotion();
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = 0.38;
       controls.enablePan = false;
       controls.minDistance = 175;
       controls.maxDistance = 480;
+      controls.addEventListener?.('change', onControlChange);
     }
 
     const mq =
@@ -203,7 +320,11 @@ export default function GameGlobe({
     mq?.addEventListener?.('change', handleMotionChange);
 
     globe.pointOfView({ lat: -14.4455, lng: -72.0844, altitude: 2.0 }, 0);
-    return () => mq?.removeEventListener?.('change', handleMotionChange);
+    return () => {
+      if (povTimer) clearTimeout(povTimer);
+      controls?.removeEventListener?.('change', onControlChange);
+      mq?.removeEventListener?.('change', handleMotionChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -216,10 +337,10 @@ export default function GameGlobe({
       controls.autoRotateSpeed = 18;
     } else if (cameraTarget) {
       controls.autoRotate = Boolean(cameraTarget.autoRotate) && !prefersReducedMotion();
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = 0.38;
     } else {
       controls.autoRotate = !prefersReducedMotion();
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = 0.38;
     }
   }, [spinBoost, cameraTarget]);
 
@@ -230,21 +351,16 @@ export default function GameGlobe({
     const controls = globe.controls?.();
     if (controls) {
       controls.autoRotate = Boolean(cameraTarget.autoRotate) && !prefersReducedMotion();
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = 0.38;
     }
 
-    if (!prefersReducedMotion() && !cameraTarget.silent) {
-      playSpaceWhoosh();
-    }
-
-    globe.pointOfView(
-      {
-        lat: Number(cameraTarget.lat),
-        lng: Number(cameraTarget.lng),
-        altitude: Math.max(0.9, Number(cameraTarget.altitude || 2.2)),
-      },
-      prefersReducedMotion() ? 0 : (cameraTarget.duration ?? 1600)
-    );
+    const pov = {
+      lat: Number(cameraTarget.lat),
+      lng: Number(cameraTarget.lng),
+      altitude: Math.max(0.9, Number(cameraTarget.altitude || 2.2)),
+    };
+    setCameraPov(pov);
+    globe.pointOfView(pov, prefersReducedMotion() ? 0 : (cameraTarget.duration ?? 1500));
   }, [cameraTarget]);
 
   return (
@@ -262,60 +378,81 @@ export default function GameGlobe({
         bumpImageUrl="/textures/earth-topology.webp"
         globeMaterial={globeMaterial}
         showAtmosphere={true}
-        atmosphereColor="#10b981"
-        atmosphereAltitude={0.22}
+        atmosphereColor="#22d3ee"
+        atmosphereAltitude={0.24}
         arcsData={arcosActivos}
         arcColor={(d) => d.color}
-        arcAltitudeAutoScale={0.45}
-        arcStroke={1.3}
-        arcDashLength={0.35}
-        arcDashGap={1.2}
-        arcDashAnimateTime={1500}
-        pointsData={validPoints}
+        arcAltitudeAutoScale={0.55}
+        arcStroke={2.8}
+        arcDashLength={0.45}
+        arcDashGap={0.8}
+        arcDashAnimateTime={1300}
+        pointsData={visiblePoints}
+        pointsMerge={false}
+        pointResolution={4}
+        pointsTransitionDuration={0}
         pointLat={(d) => Number(d.lat)}
         pointLng={(d) => Number(d.lng)}
         pointColor={(d) =>
-          d.categoria === 'Tradición & Cultura' || d.fijadaEnPortada ? '#f59e0b' : '#2dd4bf'
+          d.isFeaturedPoint
+            ? Number(d.energiaTotal || 0) > 0 || d.fijadaEnPortada
+              ? '#ef4444'
+              : '#fbbf24'
+            : d.colorArco || '#38bdf8'
         }
-        pointAltitude={0.015}
-        pointRadius={0.16}
+        pointAltitude={(d) => (d.isFeaturedPoint ? 0.04 : 0.014)}
+        pointRadius={(d) => (d.isFeaturedPoint ? 0.48 : 0.24)}
         pointLabel={(d) => {
           const safeTitle = escapeHtml(d.titulo);
           const safeSede = escapeHtml(d.distritoOSede);
           const safePais = d.pais ? ` · ${escapeHtml(d.pais)}` : '';
           const safePts = Number(d.energiaTotal || 0);
-          return `<div style="background:rgba(11,40,32,0.94);border:1px solid rgba(242,247,244,0.14);border-radius:10px;padding:8px 12px;color:#f2f7f4;font-family:Inter,sans-serif;font-size:12px;line-height:1.4;">
-            <span style="font-weight:500;color:#f2f7f4;">${safeTitle}</span><br/>
-            <span style="color:#b6d1c6;font-size:11px;">${safeSede}${safePais} · ${safePts} pts</span>
+          return `<div style="background:rgba(11,37,58,0.95);border:1.5px solid rgba(251,191,36,0.55);border-radius:12px;padding:8px 12px;color:#fffbeb;font-family:'Plus Jakarta Sans',sans-serif;font-size:12px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
+            <strong style="color:#fbbf24;">${safeTitle}</strong><br/>
+            <span style="color:#d9f2ec;font-size:11px;">${safeSede}${safePais} · ${safePts} pts</span>
           </div>`;
         }}
-        onPointHover={(pt) => {
-          if (pt && pt.id !== lastHoveredIdRef.current) {
-            lastHoveredIdRef.current = pt.id;
-            playPointChime(pt.lat);
-          } else if (!pt) {
-            lastHoveredIdRef.current = null;
+        onPointClick={(pt) => onSelectEvento?.(pt)}
+        htmlElementsData={hotMarkers}
+        htmlLat={(d) => Number(d.lat)}
+        htmlLng={(d) => Number(d.lng)}
+        htmlAltitude={0.055}
+        htmlElement={(d) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'globe-pin';
+          const shortTitle = String(d.distritoOSede || d.titulo || '').split(',')[0].slice(0, 22);
+          const dot = document.createElement('span');
+          dot.className = 'globe-pin-dot';
+          if (Number(d.energiaTotal || 0) > 0 || d.fijadaEnPortada) {
+            dot.style.background = '#ef4444';
+            dot.style.boxShadow = '0 0 12px #ef4444';
           }
-        }}
-        onPointClick={(pt) => {
-          if (pt) playPointChime(pt.lat);
-          onSelectEvento?.(pt);
+          const txt = document.createElement('span');
+          txt.textContent = shortTitle;
+          btn.appendChild(dot);
+          btn.appendChild(txt);
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            onSelectRef.current?.(d);
+          };
+          return btn;
         }}
         labelsData={labelsActivas}
         labelLat={(d) => d.lat}
         labelLng={(d) => d.lng}
         labelText={(d) => d.text}
-        labelSize={1.35}
-        labelDotRadius={0.35}
+        labelSize={1.55}
+        labelDotRadius={0.42}
         labelColor={() => '#fef08a'}
-        labelAltitude={0.22}
+        labelAltitude={0.24}
         ringsData={ringsCombined}
         ringLat={(d) => d.lat}
         ringLng={(d) => d.lng}
-        ringColor={() => '#f59e0b'}
-        ringMaxRadius={7}
-        ringPropagationSpeed={3}
-        ringRepeatPeriod={850}
+        ringColor={() => ['#fbbf24', '#ef4444', '#22d3ee']}
+        ringMaxRadius={14}
+        ringPropagationSpeed={4.5}
+        ringRepeatPeriod={650}
       />
     </div>
   );

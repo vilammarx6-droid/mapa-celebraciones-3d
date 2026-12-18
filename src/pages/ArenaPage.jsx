@@ -4,13 +4,14 @@ import {
   Globe2,
   HelpCircle,
   MapPin,
+  Music,
   Plus,
   Rocket,
   Search,
   Send,
   Shuffle,
+  Snowflake,
   Trophy,
-  Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
@@ -20,9 +21,10 @@ import GuardianOutcomeOverlay from '../components/GuardianOutcomeOverlay';
 import SuggestEventModal from '../components/SuggestEventModal';
 import LiveFlareStream from '../components/LiveFlareStream';
 import SearchFestividadesModal from '../components/SearchFestividadesModal';
-import WarmFirefliesCanvas from '../components/WarmFirefliesCanvas';
+import ClimaFestivoCanvas from '../components/ClimaFestivoCanvas';
 import SparkBurstLayer from '../components/SparkBurstLayer';
-import MiniGuardianHost from '../components/MiniGuardianHost';
+import ToyShowerLayer from '../components/ToyShowerLayer';
+import InteractiveGuardianCorner from '../components/InteractiveGuardianCorner';
 import SurpriseDiscoveryCard from '../components/SurpriseDiscoveryCard';
 import { resolveGuardian } from '../data/seedFestividades';
 import { ensureAnonymousAuth } from '../lib/firebase';
@@ -32,12 +34,15 @@ import {
   subscribePortadaConfig,
 } from '../services/dataService';
 import {
-  installAutoAudioUnlock,
-  playSpatialChime,
-  playSurpriseSpin,
-  subscribeSoundState,
-  toggleSound,
-} from '../utils/soundEngine';
+  loadWorldCatalog5000,
+  mergeFirestoreWithCatalog,
+} from '../services/worldCatalog';
+import {
+  installAutoMusicUnlock,
+  playOptionalAudioCue,
+  subscribeMusicState,
+  toggleMusic,
+} from '../utils/audioPlayer';
 import { formatCalendarDate } from '../utils/dateLabel';
 import { resolvePortadaCopy } from '../utils/headline';
 
@@ -46,17 +51,21 @@ const GUIDE_SEEN_KEY = 'celebrations_guide_seen_v2';
 const DISCOVERED_KEY = 'celebrations_discovered_today_v2';
 
 const REACTION_PALETTE = {
-  calor: ['#fb923c', '#f59e0b', '#fef08a'],
-  chispa: ['#fbbf24', '#34d399', '#fef08a'],
-  fiesta: ['#34d399', '#2dd4bf', '#f59e0b'],
+  calor: ['#ef4444', '#fb923c', '#fbbf24'],
+  chispa: ['#fbbf24', '#38bdf8', '#fef08a'],
+  fiesta: ['#34d399', '#fbbf24', '#ef4444', '#22d3ee'],
 };
 
+const SHOWER_COLORS = ['#ef4444', '#fbbf24', '#34d399', '#22d3ee', '#fb7185', '#fde047'];
+
 export default function ArenaPage() {
-  const [festividades, setFestividades] = useState([]);
+  const [firestoreFestividades, setFirestoreFestividades] = useState([]);
+  const [worldCatalog, setWorldCatalog] = useState([]);
   const [bengalas, setBengalas] = useState([]);
   const [portadaConfig, setPortadaConfig] = useState(null);
   const [filtro, setFiltro] = useState('todos');
   const [mobileRankingOpen, setMobileRankingOpen] = useState(false);
+  const [climaActivo, setClimaActivo] = useState(true);
   const [showGuide, setShowGuide] = useState(() => {
     try {
       return !localStorage.getItem(GUIDE_SEEN_KEY);
@@ -77,8 +86,14 @@ export default function ArenaPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [guardianOutcome, setGuardianOutcome] = useState(null);
 
-  const [soundState, setSoundState] = useState({ enabled: true, unlocked: false, pulsing: false });
+  const [musicState, setMusicState] = useState({
+    enabled: true,
+    playing: false,
+    available: false,
+    checked: false,
+  });
   const [sparkBursts, setSparkBursts] = useState([]);
+  const [toyShowers, setToyShowers] = useState([]);
   const [spinBoost, setSpinBoost] = useState(false);
   const [surpriseEvent, setSurpriseEvent] = useState(null);
   const [discoveredIds, setDiscoveredIds] = useState(() => {
@@ -100,6 +115,12 @@ export default function ArenaPage() {
     document.title = portadaCopy.titulo;
   }, [portadaCopy.titulo]);
 
+  // Merge Firestore priority festivals with 5,000 real static world locations (zero extra Firestore reads)
+  const allFestividades = useMemo(
+    () => mergeFirestoreWithCatalog(firestoreFestividades, worldCatalog),
+    [firestoreFestividades, worldCatalog]
+  );
+
   const dismissGuide = () => {
     setShowGuide(false);
     try {
@@ -110,10 +131,10 @@ export default function ArenaPage() {
   };
 
   const triggerTripleShockwave = useCallback((lat, lng, esLegendaria = false, flareMeta = null) => {
-    [0, 240, 480].forEach((delay, idx) => {
+    [0, 220, 440].forEach((delay, idx) => {
       setTimeout(() => {
         const ringId = `ring-${Date.now()}-${idx}`;
-        setImpactRings((prev) => [...prev.slice(-6), { id: ringId, lat, lng, esLegendaria }]);
+        setImpactRings((prev) => [...prev.slice(-8), { id: ringId, lat, lng, esLegendaria }]);
         setTimeout(() => {
           setImpactRings((prev) => prev.filter((r) => r.id !== ringId));
         }, 3200);
@@ -131,10 +152,10 @@ export default function ArenaPage() {
   const handleRemoteFlare = useCallback(
     (flare) => {
       if (flare.clientTag === clientTagRef.current) return;
-      playSpatialChime();
+      playOptionalAudioCue('/audio/spark.mp3', 0.35);
       setTimeout(() => {
         triggerTripleShockwave(flare.endLat, flare.endLng, flare.esLegendaria, flare);
-      }, 1500);
+      }, 1300);
       setLiveToast(flare);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setLiveToast(null), 4000);
@@ -144,15 +165,20 @@ export default function ArenaPage() {
 
   useEffect(() => {
     ensureAnonymousAuth();
-    const uninstallAudio = installAutoAudioUnlock();
-    const unsubSound = subscribeSoundState(setSoundState);
+    const uninstallMusic = installAutoMusicUnlock();
+    const unsubMusic = subscribeMusicState(setMusicState);
     const unsubPortada = subscribePortadaConfig(setPortadaConfig);
+
+    loadWorldCatalog5000().then((items) => {
+      if (items?.length) setWorldCatalog(items);
+    });
 
     const unsubFest = subscribeFestividades((items) => {
       const visible = items.filter((f) => !f.oculta);
-      setFestividades(visible);
+      setFirestoreFestividades(visible);
       setEventoActivo((prev) => {
         if (prev && visible.some((v) => v.id === prev.id)) return prev;
+        if (prev?.isWorldCatalog) return prev;
         const now = Date.now();
         const nextUpcoming = visible.find(
           (f) => new Date(f.fechaISO).getTime() + 86400000 >= now
@@ -164,8 +190,8 @@ export default function ArenaPage() {
     const unsubBen = subscribeBengalas(setBengalas, handleRemoteFlare);
 
     return () => {
-      uninstallAudio();
-      unsubSound();
+      uninstallMusic();
+      unsubMusic();
       unsubPortada();
       unsubFest();
       unsubBen();
@@ -174,27 +200,27 @@ export default function ArenaPage() {
     };
   }, [handleRemoteFlare]);
 
-  // Top horizontal strip shows ONLY the 15 most upcoming festivities to keep UI clean
+  // Top strip shows the 15 priority/upcoming festivities so the HUD stays clean
   const festividadesBarra = useMemo(() => {
     const now = Date.now();
-    let list = festividades;
+    let list = firestoreFestividades.length ? firestoreFestividades : allFestividades;
     if (filtro === 'proximas') {
-      const upcoming = festividades.filter(
+      const upcoming = list.filter(
         (f) => new Date(f.fechaISO).getTime() + 86400000 >= now
       );
-      list = upcoming.length ? upcoming : festividades;
+      list = upcoming.length ? upcoming : list;
     } else if (filtro === 'tradicion') {
-      list = festividades.filter((f) => f.categoria === 'Tradición & Cultura');
+      list = list.filter((f) => f.categoria === 'Tradición & Cultura');
     } else if (filtro === 'capitales') {
-      list = festividades.filter((f) => f.categoria === 'Grandes Capitales');
+      list = list.filter((f) => f.categoria === 'Grandes Capitales');
     }
     return list.slice(0, 15);
-  }, [festividades, filtro]);
+  }, [firestoreFestividades, allFestividades, filtro]);
 
-  // Real accumulated ranking strictly from festividades.energiaTotal (active energy > 0 first)
+  // Real accumulated ranking strictly from Firestore festividades.energiaTotal
   const topSedes = useMemo(() => {
     const bySede = new Map();
-    for (const f of festividades) {
+    for (const f of firestoreFestividades) {
       const key = f.distritoOSede || f.titulo;
       const prev = bySede.get(key) || {
         sede: key,
@@ -217,7 +243,7 @@ export default function ArenaPage() {
         return a.sede.localeCompare(b.sede, 'es');
       })
       .slice(0, 5);
-  }, [festividades]);
+  }, [firestoreFestividades]);
 
   const maxEnergia = Math.max(1, ...topSedes.map((s) => s.energia));
   const activeGuardian = useMemo(() => resolveGuardian(eventoActivo), [eventoActivo]);
@@ -229,7 +255,7 @@ export default function ArenaPage() {
       lat: Number(evento.lat),
       lng: Number(evento.lng),
       altitude: 0.9,
-      duration: 1600,
+      duration: 1500,
       autoRotate: false,
       nonce: Date.now(),
     });
@@ -244,20 +270,20 @@ export default function ArenaPage() {
       if (!reduced) {
         const colors = REACTION_PALETTE[kind] || REACTION_PALETTE.chispa;
         const burstId = `burst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const particles = Array.from({ length: 10 }, (_, idx) => {
-          const angle = (Math.PI * 2 * idx) / 10 + (Math.random() - 0.5) * 0.4;
-          const dist = 28 + Math.random() * 32;
+        const particles = Array.from({ length: 14 }, (_, idx) => {
+          const angle = (Math.PI * 2 * idx) / 14 + (Math.random() - 0.5) * 0.4;
+          const dist = 34 + Math.random() * 44;
           return {
             dx: Math.round(Math.cos(angle) * dist),
-            dy: Math.round(Math.sin(angle) * dist - 12),
-            size: 4 + Math.floor(Math.random() * 4),
+            dy: Math.round(Math.sin(angle) * dist - 14),
+            size: 5 + Math.floor(Math.random() * 5),
             color: colors[idx % colors.length],
           };
         });
         setSparkBursts((prev) => [...prev.slice(-6), { id: burstId, x, y, particles }]);
         setTimeout(() => {
           setSparkBursts((prev) => prev.filter((b) => b.id !== burstId));
-        }, 720);
+        }, 760);
       }
 
       const rLat = Number(lat ?? eventoActivo?.lat);
@@ -265,7 +291,7 @@ export default function ArenaPage() {
       if (!Number.isNaN(rLat) && !Number.isNaN(rLng) && !(rLat === 0 && rLng === 0)) {
         const ringId = `react-ring-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
         setImpactRings((prev) => [
-          ...prev.slice(-6),
+          ...prev.slice(-8),
           { id: ringId, lat: rLat, lng: rLng, esLegendaria: true },
         ]);
         setTimeout(() => {
@@ -276,23 +302,49 @@ export default function ArenaPage() {
     [eventoActivo]
   );
 
+  // Giant gift/star/firework shower triggered by tapping Interactive Guardians
+  const handleTriggerToyShower = useCallback((e) => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const showerId = `shower-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const items = Array.from({ length: 28 }, (_, i) => ({
+      leftPct: Math.round(4 + Math.random() * 92),
+      delayMs: Math.round(i * 42),
+      driftPx: Math.round((Math.random() - 0.5) * 140),
+      sizePx: 20 + Math.floor(Math.random() * 14),
+      color: SHOWER_COLORS[i % SHOWER_COLORS.length],
+    }));
+    setToyShowers((prev) => [...prev.slice(-3), { id: showerId, items }]);
+    setTimeout(() => {
+      setToyShowers((prev) => prev.filter((s) => s.id !== showerId));
+    }, 2900);
+
+    if (e?.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      handleQuickReaction({
+        kind: 'fiesta',
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      });
+    }
+  }, [handleQuickReaction]);
+
   const handleSurpriseTrip = useCallback(() => {
-    if (!festividades.length || spinBoost) return;
+    const poolBase = allFestividades.length ? allFestividades : firestoreFestividades;
+    if (!poolBase.length || spinBoost) return;
     dismissGuide();
 
-    const poolNotSeen = festividades.filter(
+    const poolNotSeen = poolBase.filter(
       (f) => f.id !== eventoActivo?.id && !discoveredIds.includes(f.id)
     );
-    const poolDifferent = festividades.filter((f) => f.id !== eventoActivo?.id);
-    const pool = poolNotSeen.length
-      ? poolNotSeen
-      : poolDifferent.length
-        ? poolDifferent
-        : festividades;
+    const pool = poolNotSeen.length ? poolNotSeen : poolBase;
     const picked = pool[Math.floor(Math.random() * pool.length)];
     if (!picked) return;
 
-    playSurpriseSpin();
+    playOptionalAudioCue('/audio/toy-pop.mp3', 0.35);
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -327,14 +379,14 @@ export default function ArenaPage() {
       },
       reduced ? 80 : 1200
     );
-  }, [festividades, spinBoost, eventoActivo, discoveredIds, triggerTripleShockwave]);
+  }, [allFestividades, firestoreFestividades, spinBoost, eventoActivo, discoveredIds, triggerTripleShockwave]);
 
   const handleResetGlobal = () => {
     setCameraTarget({
       lat: -14.4455,
       lng: -72.0844,
       altitude: 2.2,
-      duration: 1600,
+      duration: 1500,
       autoRotate: true,
       nonce: Date.now(),
     });
@@ -343,12 +395,12 @@ export default function ArenaPage() {
   const handleEventFinished = useCallback(
     (finishedEvent) => {
       const now = Date.now();
-      const next = festividades.find(
+      const next = firestoreFestividades.find(
         (f) => f.id !== finishedEvent.id && new Date(f.fechaISO).getTime() + 86400000 >= now
       );
       if (next) setEventoActivo(next);
     },
-    [festividades]
+    [firestoreFestividades]
   );
 
   const handleFlareEvaluated = (res) => {
@@ -388,7 +440,7 @@ export default function ArenaPage() {
 
     setTimeout(() => {
       triggerTripleShockwave(evento.lat, evento.lng, Boolean(esLegendaria), heroObj);
-    }, 1500);
+    }, 1300);
 
     setTimeout(() => {
       setHeroFlare((curr) => (curr?.id === heroObj.id ? null : curr));
@@ -408,21 +460,22 @@ export default function ArenaPage() {
   };
 
   return (
-    <div className="starfield-bg h-[100dvh] w-screen overflow-hidden relative text-[#f2f7f4]">
-      <WarmFirefliesCanvas />
+    <div className="starfield-bg h-[100dvh] w-screen overflow-hidden relative text-[#fffbeb]">
+      <ClimaFestivoCanvas enabled={climaActivo} />
       <SparkBurstLayer bursts={sparkBursts} />
+      <ToyShowerLayer showers={toyShowers} />
 
-      {/* 1. TRUE 100vw x 100dvh FULLSCREEN 3D PLANET */}
+      {/* 1. TRUE 100vw x 100dvh FULLSCREEN 3D PLANET (5,000+ live world points + 12 hot floating pins) */}
       <Suspense
         fallback={
           <div className="fixed inset-0 z-0 flex items-center justify-center">
-            <div className="w-56 h-56 rounded-full bg-[#0b2a22]/60 border border-[#f2f7f4]/10" />
+            <div className="w-56 h-56 rounded-full bg-[#0b253a]/60 border border-[#fbbf24]/25" />
           </div>
         }
       >
         <GameGlobe
           eventoActivo={eventoActivo}
-          puntosActivos={festividades}
+          puntosActivos={allFestividades}
           bengalas={bengalas}
           heroFlare={heroFlare}
           impactLabel={impactLabel}
@@ -442,87 +495,97 @@ export default function ArenaPage() {
               handleFlyToCoords(liveToast.endLat, liveToast.endLng);
               setLiveToast(null);
             }}
-            className="w-full surface-raised rounded-xl px-4 py-2.5 text-xs text-left flex items-center gap-2.5 cursor-pointer"
+            className="w-full surface-raised rounded-2xl px-4 py-2.5 text-xs text-left flex items-center gap-2.5 cursor-pointer"
           >
-            <Rocket className="w-4 h-4 text-[#f59e0b] shrink-0" strokeWidth={1.5} />
-            <span className="truncate text-[#f2f7f4]">
-              <span className="font-medium">{liveToast.alias}</span> envió una bengala desde{' '}
-              <span className="text-[#b6d1c6]">{liveToast.origenCiudad}</span> hacia{' '}
-              <span className="text-[#f59e0b]">{liveToast.destinoFiesta}</span>
+            <Rocket className="w-4 h-4 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+            <span className="truncate text-[#fffbeb]">
+              <span className="font-semibold">{liveToast.alias}</span> envió una bengala desde{' '}
+              <span className="text-[#d9f2ec]">{liveToast.origenCiudad}</span> hacia{' '}
+              <span className="font-semibold text-[#fbbf24]">{liveToast.destinoFiesta}</span>
             </span>
           </button>
         </div>
       )}
 
-      {/* 2. TOP HEADER + 15-EVENT STRIP (lg:pr-88 clears top-right ranking) */}
-      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 px-4 sm:px-6 pt-3 pb-3 bg-gradient-to-b from-[#07231c]/95 via-[#07231c]/55 to-transparent">
+      {/* 2. TOP HEADER + 15-EVENT STRIP + EXPLORER OF 5,000+ CITIES */}
+      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 px-4 sm:px-6 pt-3 pb-3 bg-gradient-to-b from-[#0b253a]/95 via-[#0b253a]/60 to-transparent">
         <div className="max-w-[1600px] mx-auto space-y-2.5">
-          <div className="pointer-events-auto flex items-center justify-between gap-3">
+          <div className="pointer-events-auto flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#0b2a22] border border-[#f2f7f4]/12 flex items-center justify-center shrink-0">
-                <Compass className="w-4 h-4 text-[#f59e0b]" strokeWidth={1.5} />
+              <div className="w-9 h-9 rounded-xl bg-[#0b253a] border border-[#fbbf24]/45 flex items-center justify-center shrink-0">
+                <Compass className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
               </div>
               <div className="min-w-0">
-                <h1 className="font-editorial text-sm sm:text-xl font-medium text-[#f2f7f4] leading-snug truncate">
+                <h1 className="font-editorial text-sm sm:text-xl font-bold text-[#fffbeb] leading-snug truncate">
                   {portadaCopy.titulo}
                 </h1>
-                <p className="hidden md:block text-xs text-[#b6d1c6] truncate mt-0.5">
+                <p className="hidden md:block text-xs text-[#d9f2ec] truncate mt-0.5">
                   {portadaCopy.subtitulo}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Music ON / OFF button (Google Flow Music /audio/ambiente.mp3 loop) */}
               <button
                 type="button"
-                onClick={() => toggleSound()}
-                aria-label={
-                  soundState.enabled ? 'Silenciar sonido ambiente' : 'Activar sonido ambiente'
+                onClick={() => toggleMusic()}
+                aria-label={musicState.enabled ? 'Apagar música festiva' : 'Encender música festiva'}
+                aria-pressed={musicState.enabled}
+                className={`btn-secondary rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  musicState.enabled ? 'border-[#fbbf24]/55 text-[#fbbf24]' : 'text-[#99cfc4]'
+                }`}
+                title={
+                  musicState.checked && !musicState.available
+                    ? 'Música festiva (coloca tu MP3 en public/audio/ambiente.mp3)'
+                    : 'Música festiva ON / OFF'
                 }
-                aria-pressed={soundState.enabled}
-                className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-2 cursor-pointer"
-                title="Sonido ambiente"
               >
-                {soundState.enabled ? (
+                {musicState.enabled ? (
                   <>
-                    <Volume2 className="w-4 h-4 text-[#b6d1c6] shrink-0" strokeWidth={1.5} />
-                    <span className="hidden md:inline text-[#f2f7f4]">Sonido ambiente</span>
-                    <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
-                      <span
-                        className={`w-0.5 rounded-full bg-[#f59e0b] ${
-                          soundState.unlocked ? 'h-3 animate-sound-bar-1' : 'h-1.5'
-                        }`}
-                      />
-                      <span
-                        className={`w-0.5 rounded-full bg-[#34d399] ${
-                          soundState.unlocked ? 'h-3 animate-sound-bar-2' : 'h-2.5'
-                        }`}
-                      />
-                      <span
-                        className={`w-0.5 rounded-full bg-[#f59e0b] ${
-                          soundState.unlocked ? 'h-2.5 animate-sound-bar-3' : 'h-1.5'
-                        }`}
-                      />
-                    </span>
+                    <Music className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span className="hidden sm:inline">Música ON</span>
+                    {musicState.playing && (
+                      <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+                        <span className="w-0.5 h-3 rounded-full bg-[#fbbf24] animate-sound-bar-1" />
+                        <span className="w-0.5 h-3 rounded-full bg-[#22d3ee] animate-sound-bar-2" />
+                        <span className="w-0.5 h-2.5 rounded-full bg-[#ef4444] animate-sound-bar-3" />
+                      </span>
+                    )}
                   </>
                 ) : (
                   <>
-                    <VolumeX className="w-4 h-4 text-[#7ea597] shrink-0" strokeWidth={1.5} />
-                    <span className="hidden md:inline text-[#7ea597]">Silencio</span>
+                    <VolumeX className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span className="hidden sm:inline">Música OFF</span>
                   </>
                 )}
+              </button>
+
+              {/* Clima Festivo button (snow + golden sparks toggle) */}
+              <button
+                type="button"
+                onClick={() => setClimaActivo((v) => !v)}
+                aria-label={climaActivo ? 'Pausar clima festivo' : 'Activar clima festivo'}
+                aria-pressed={climaActivo}
+                className={`btn-secondary rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  climaActivo ? 'border-[#22d3ee]/55 text-[#22d3ee]' : 'text-[#99cfc4]'
+                }`}
+                title="Nieve y chispas doradas"
+              >
+                <Snowflake className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Clima Festivo</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setMobileRankingOpen((v) => !v)}
                 aria-label="Ver lugares con más luz hoy"
-                className={`lg:hidden btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                  mobileRankingOpen ? 'border-[#f59e0b]/50 text-[#f2f7f4]' : ''
+                className={`lg:hidden btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  mobileRankingOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
                 }`}
               >
-                <Trophy className="w-4 h-4 text-[#b6d1c6]" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Lugares con luz</span>
+                <Trophy className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
+                <span className="hidden md:inline">Lugares con luz</span>
               </button>
 
               <button
@@ -530,10 +593,10 @@ export default function ArenaPage() {
                 onClick={handleResetGlobal}
                 aria-label="Vista global"
                 title="Vista global"
-                className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Globe2 className="w-4 h-4 text-[#b6d1c6]" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Vista global</span>
+                <Globe2 className="w-4 h-4 text-[#22d3ee]" strokeWidth={1.75} />
+                <span className="hidden md:inline">Vista global</span>
               </button>
 
               <button
@@ -541,20 +604,20 @@ export default function ArenaPage() {
                 onClick={() => setSuggestOpen(true)}
                 aria-label="Sugerir fiesta"
                 title="Sugerir fiesta"
-                className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#b6d1c6]" strokeWidth={1.5} />
-                <span className="hidden sm:inline">Sugerir fiesta</span>
+                <Plus className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
+                <span className="hidden md:inline">Sugerir fiesta</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowGuide((v) => !v)}
-                className="btn-secondary rounded-lg p-1.5 text-[#b6d1c6] hover:text-[#f2f7f4] cursor-pointer"
+                className="btn-secondary rounded-xl p-1.5 text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
                 title="Cómo funciona este mapa"
                 aria-label="Cómo funciona este mapa"
               >
-                <HelpCircle className="w-4 h-4" strokeWidth={1.5} />
+                <HelpCircle className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -571,10 +634,10 @@ export default function ArenaPage() {
                   key={t.id}
                   type="button"
                   onClick={() => setFiltro(t.id)}
-                  className={`shrink-0 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  className={`shrink-0 px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer transition-colors border ${
                     filtro === t.id
-                      ? 'bg-[#17483a] text-[#f2f7f4] border border-[#f59e0b]/45'
-                      : 'bg-[#0b2a22]/80 border border-[#f2f7f4]/10 text-[#b6d1c6] hover:text-[#f2f7f4]'
+                      ? 'bg-[#fbbf24] text-[#0b253a] border-[#fbbf24]'
+                      : 'bg-[#0b253a]/80 border-[#fbbf24]/20 text-[#d9f2ec] hover:text-[#fffbeb]'
                   }`}
                 >
                   {t.label}
@@ -591,15 +654,15 @@ export default function ArenaPage() {
                     key={f.id}
                     type="button"
                     onClick={() => handleSelectEvento(f)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs border transition-colors cursor-pointer ${
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#17483a] text-[#f2f7f4] border-[#f59e0b]/60 font-medium'
-                        : 'bg-[#0b2a22]/80 text-[#b6d1c6] border-[#f2f7f4]/10 hover:border-[#f2f7f4]/25 hover:text-[#f2f7f4]'
+                        ? 'bg-[#ef4444]/25 text-[#fffbeb] border-[#fbbf24] font-semibold'
+                        : 'bg-[#0b253a]/80 text-[#d9f2ec] border-[#fbbf24]/20 hover:border-[#fbbf24]/50 hover:text-[#fffbeb]'
                     }`}
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#7ea597] shrink-0" strokeWidth={1.5} />
-                    <span className="font-mono tabular-nums text-[11px]">{dateShort}</span>
-                    <span className="opacity-45">·</span>
+                    <MapPin className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+                    <span className="tabular-nums font-semibold">{dateShort}</span>
+                    <span className="opacity-50">·</span>
                     <span className="max-w-36 truncate">{f.titulo}</span>
                   </button>
                 );
@@ -608,11 +671,11 @@ export default function ArenaPage() {
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="btn-secondary shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium text-[#f2f7f4] cursor-pointer"
-                aria-label={`Explorar todas las ${festividades.length} festividades`}
+                className="btn-secondary shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold text-[#fbbf24] cursor-pointer"
+                aria-label={`Explorar todas las ${allFestividades.length} festividades`}
               >
-                <Search className="w-3.5 h-3.5 text-[#7ea597] shrink-0" strokeWidth={1.5} />
-                <span>Explorar todas ({festividades.length})</span>
+                <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Explorar todas ({allFestividades.length.toLocaleString('es-PE')})</span>
               </button>
             </div>
           </div>
@@ -623,37 +686,37 @@ export default function ArenaPage() {
       {showGuide && (
         <div className="fixed top-32 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-md surface-raised rounded-2xl p-5">
           <div className="flex items-start justify-between gap-2">
-            <h2 className="font-editorial text-base font-medium text-[#f2f7f4]">
-              Cómo funciona este mapa
+            <h2 className="font-editorial text-lg font-bold text-[#fffbeb]">
+              Bienvenido al taller festivo del planeta
             </h2>
             <button
               type="button"
               onClick={dismissGuide}
-              className="p-1 rounded-lg text-[#7ea597] hover:text-[#f2f7f4] cursor-pointer"
+              className="p-1 rounded-xl text-[#99cfc4] hover:text-[#fffbeb] cursor-pointer"
               aria-label="Cerrar guía"
             >
-              <X className="w-4 h-4" strokeWidth={1.5} />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
-          <ol className="mt-3 space-y-2 text-xs text-[#b6d1c6] leading-relaxed">
+          <ol className="mt-3 space-y-2 text-xs text-[#d9f2ec] leading-relaxed">
             <li>
-              <span className="font-medium text-[#f2f7f4]">1. Elige una celebración</span> en los
-              puntos luminosos del globo o en la tira superior.
+              <span className="font-semibold text-[#fbbf24]">1. Explora 5,000+ pueblos y ciudades</span>{' '}
+              tocando las luces brillantes y pines del planeta.
             </li>
             <li>
-              <span className="font-medium text-[#f2f7f4]">2. Envía una bengala</span> con un deseo
-              o recuerdo auténtico desde tu ciudad.
+              <span className="font-semibold text-[#fbbf24]">2. Toca a los 5 Guardianes abajo</span>{' '}
+              para soltar lluvias de regalos y descubrir curiosidades de cada temporada.
             </li>
             <li>
-              <span className="font-medium text-[#f2f7f4]">3. Pasa la prueba del guardián:</span> si
-              tu saludo es genuino cruza el planeta en 3D; si es spam o automático recibes carbón.
+              <span className="font-semibold text-[#fbbf24]">3. Envía tu bengala real:</span>{' '}
+              escribe un recuerdo o deseo sincero y ilumínalo en vivo para todos.
             </li>
           </ol>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
               onClick={dismissGuide}
-              className="btn-secondary px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+              className="btn-secondary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Entendido
             </button>
@@ -663,7 +726,7 @@ export default function ArenaPage() {
                 dismissGuide();
                 setLaunchOpen(true);
               }}
-              className="btn-primary px-4 py-2 rounded-lg font-medium text-xs cursor-pointer"
+              className="btn-primary px-4 py-2 rounded-xl font-semibold text-xs cursor-pointer"
             >
               Enviar mi bengala
             </button>
@@ -671,8 +734,8 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 3. BOTTOM-LEFT UNIFIED VERTICAL CONTAINER (zero overlap between streams and clock) */}
-      <aside className="pointer-events-none fixed bottom-20 left-4 right-4 sm:right-auto z-20 flex flex-col gap-3 max-w-sm">
+      {/* 3. BOTTOM-LEFT UNIFIED VERTICAL CONTAINER (zero overlap with bottom Guardian + CTA dock!) */}
+      <aside className="pointer-events-none fixed bottom-44 sm:bottom-36 lg:bottom-28 left-4 right-4 sm:right-auto z-20 flex flex-col gap-3 max-w-sm">
         <LiveFlareStream
           bengalas={bengalas}
           onSelectFlare={(b) => handleFlyToCoords(b.endLat, b.endLng)}
@@ -691,14 +754,14 @@ export default function ArenaPage() {
         </div>
       </aside>
 
-      {/* 4. DESKTOP TOP-RIGHT RANKING (lg:top-28 right-4, zero collision with strip) */}
+      {/* 4. DESKTOP TOP-RIGHT RANKING */}
       <aside className="hidden lg:block pointer-events-none fixed top-28 right-4 z-20 w-80">
         <div className="pointer-events-auto surface-hud rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-[#f2f7f4]">
+            <h2 className="font-display text-sm font-bold text-[#fbbf24]">
               Lugares con más luz hoy
             </h2>
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b6d1c6]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#34d399]">
               <span className="w-2 h-2 rounded-full bg-[#34d399]" aria-hidden="true" />
               En vivo
             </span>
@@ -715,20 +778,22 @@ export default function ArenaPage() {
                   className="w-full text-left space-y-1 cursor-pointer group"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#b6d1c6] group-hover:text-[#f2f7f4] truncate pr-2 transition-colors">
-                      <span className="font-mono tabular-nums text-[#7ea597] mr-2">
+                    <span className="text-[#d9f2ec] group-hover:text-[#fffbeb] truncate pr-2 transition-colors font-medium">
+                      <span className="tabular-nums font-bold text-[#fbbf24] mr-2">
                         {idx + 1}.
                       </span>
                       {item.sede}
                     </span>
-                    <span className="font-mono tabular-nums text-xs text-[#f2f7f4]">
+                    <span className="tabular-nums font-bold text-xs text-[#fffbeb]">
                       {item.energia} pts
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#07231c] overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#071826] overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
-                        idx === 0 ? 'bg-[#f59e0b]' : 'bg-[#2dd4bf]/75'
+                        idx === 0
+                          ? 'bg-gradient-to-r from-[#ef4444] to-[#fbbf24]'
+                          : 'bg-[#22d3ee]/85'
                       }`}
                       style={{ width: `${item.energia > 0 ? Math.max(12, pct) : 0}%` }}
                     />
@@ -744,16 +809,16 @@ export default function ArenaPage() {
       {mobileRankingOpen && (
         <div className="lg:hidden fixed top-28 right-4 left-4 sm:left-auto sm:w-80 z-30 surface-raised rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[#f2f7f4]">
+            <h2 className="font-display text-sm font-bold text-[#fbbf24]">
               Lugares con más luz hoy
             </h2>
             <button
               type="button"
               onClick={() => setMobileRankingOpen(false)}
-              className="p-1 rounded-lg text-[#b6d1c6] hover:text-[#f2f7f4] cursor-pointer"
+              className="p-1 rounded-xl text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
               aria-label="Cerrar panel de lugares con más luz"
             >
-              <X className="w-4 h-4" strokeWidth={1.5} />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
           <div className="space-y-2.5">
@@ -767,20 +832,22 @@ export default function ArenaPage() {
                   className="w-full text-left space-y-1 cursor-pointer"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#b6d1c6] truncate pr-2">
-                      <span className="font-mono tabular-nums text-[#7ea597] mr-2">
+                    <span className="text-[#d9f2ec] truncate pr-2 font-medium">
+                      <span className="tabular-nums font-bold text-[#fbbf24] mr-2">
                         {idx + 1}.
                       </span>
                       {item.sede}
                     </span>
-                    <span className="font-mono tabular-nums text-[#f2f7f4]">
+                    <span className="tabular-nums font-bold text-[#fffbeb]">
                       {item.energia} pts
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#07231c] overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#071826] overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
-                        idx === 0 ? 'bg-[#f59e0b]' : 'bg-[#2dd4bf]/75'
+                        idx === 0
+                          ? 'bg-gradient-to-r from-[#ef4444] to-[#fbbf24]'
+                          : 'bg-[#22d3ee]/85'
                       }`}
                       style={{ width: `${item.energia > 0 ? Math.max(12, pct) : 0}%` }}
                     />
@@ -792,42 +859,40 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 5. BOTTOM ACTION BAR: Quiet secondary Viaje sorpresa + Single solid primary CTA + Mini-Guardian host */}
-      <div className="pointer-events-none fixed bottom-4 left-0 right-0 z-30 flex items-end justify-center gap-2 sm:gap-3 px-4">
-        <button
-          type="button"
-          disabled={spinBoost || !festividades.length}
-          onClick={handleSurpriseTrip}
-          aria-label="Viaje sorpresa: descubrir una festividad aleatoria del mundo"
-          className="pointer-events-auto btn-secondary inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-lg text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-55"
-        >
-          <Shuffle
-            className={`w-4 h-4 text-[#b6d1c6] shrink-0 ${spinBoost ? 'animate-spin' : ''}`}
-            strokeWidth={1.5}
-          />
-          <span>{spinBoost ? 'Viajando' : 'Viaje sorpresa'}</span>
-        </button>
+      {/* 5. BOTTOM INTERACTIVE WORKSHOP BAR: 5 Touchable Guardians + Viaje Sorpresa + Primary Crimson CTA */}
+      <div className="pointer-events-none fixed bottom-2 sm:bottom-3 left-0 right-0 z-30 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-4 px-3">
+        <div className="pointer-events-auto flex items-center gap-2 order-1 lg:order-2">
+          <button
+            type="button"
+            disabled={spinBoost || !allFestividades.length}
+            onClick={handleSurpriseTrip}
+            aria-label="Viaje sorpresa: descubrir una festividad aleatoria del mundo"
+            className="btn-secondary inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-55"
+          >
+            <Shuffle
+              className={`w-4 h-4 text-[#fbbf24] shrink-0 ${spinBoost ? 'animate-spin' : ''}`}
+              strokeWidth={1.75}
+            />
+            <span>{spinBoost ? 'Viajando...' : 'Viaje sorpresa'}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            dismissGuide();
-            setLaunchOpen(true);
-          }}
-          className="pointer-events-auto btn-primary inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-lg font-medium text-xs sm:text-sm cursor-pointer"
-        >
-          <Send className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-          <span className="sm:hidden">Enviar bengala</span>
-          <span className="hidden sm:inline">Enviar bengala desde tu ciudad</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              dismissGuide();
+              setLaunchOpen(true);
+            }}
+            className="btn-primary inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm cursor-pointer"
+          >
+            <Send className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="sm:hidden">Enviar bengala</span>
+            <span className="hidden sm:inline">Enviar bengala desde tu ciudad</span>
+          </button>
+        </div>
 
-        <MiniGuardianHost
-          guardian={activeGuardian}
-          onTapLaunch={() => {
-            dismissGuide();
-            setLaunchOpen(true);
-          }}
-        />
+        <div className="order-2 lg:order-1">
+          <InteractiveGuardianCorner onTriggerToyShower={handleTriggerToyShower} />
+        </div>
       </div>
 
       {/* Cultural Discovery Card from Viaje sorpresa */}
@@ -865,7 +930,7 @@ export default function ArenaPage() {
 
       <SearchFestividadesModal
         open={searchOpen}
-        festividades={festividades}
+        festividades={allFestividades}
         eventoActivoId={eventoActivo?.id}
         onSelect={handleSelectEvento}
         onClose={() => setSearchOpen(false)}

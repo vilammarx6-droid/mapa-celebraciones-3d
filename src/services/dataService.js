@@ -14,6 +14,7 @@ import {
 import {
   db,
   ensureAnonymousAuth,
+  getAdminBearerToken,
   getAuthBearerToken,
   isFirebaseConfigured,
 } from '../lib/firebase';
@@ -123,8 +124,19 @@ export async function saveFestividad(festividad) {
 }
 
 export async function deleteFestividad(id) {
-  const firestore = requireFirestore();
-  await deleteDoc(doc(firestore, 'festividades', id));
+  const token = await getAdminBearerToken();
+  if (!token) {
+    throw new Error('Tu sesión de administrador expiró. Vuelve a iniciar sesión.');
+  }
+  const resp = await fetch(`/api/admin/festividades/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error || 'No se pudo eliminar la festividad.');
+  }
+  return data;
 }
 
 // Supports 1,000+ rows by chunking into multiple writeBatch commits of max 400 docs each
@@ -252,8 +264,19 @@ export async function launchBengalaServer(payload) {
 }
 
 export async function deleteBengala(id) {
-  const firestore = requireFirestore();
-  await deleteDoc(doc(firestore, 'bengalas', id));
+  const token = await getAdminBearerToken();
+  if (!token) {
+    throw new Error('Tu sesión de administrador expiró. Vuelve a iniciar sesión.');
+  }
+  const resp = await fetch(`/api/admin/bengalas/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error || 'No se pudo eliminar la bengala.');
+  }
+  return data;
 }
 
 // === SUGERENCIAS DE USUARIOS (Creation strictly via backend POST /api/suggestions; Admin reads paginated) ===

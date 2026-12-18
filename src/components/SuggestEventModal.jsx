@@ -166,11 +166,11 @@ export default function SuggestEventModal({ open, onClose }) {
                   value={lat}
                   onChange={(e) => setLat(e.target.value)}
                   placeholder="-8.1116"
-                  className="w-full rounded-lg bg-[#07231c] border border-[#f2f7f4]/14 px-3 py-2 text-xs font-mono text-[#f2f7f4] placeholder:text-[#7ea597]"
+                  className="w-full rounded-xl bg-[#0b253a] border border-[#fbbf24]/25 px-3 py-2 text-xs tabular-nums text-[#fffbeb] placeholder:text-[#99cfc4]"
                 />
               </div>
               <div>
-                <label htmlFor="sug-lng" className="block text-xs text-[#b6d1c6] mb-1">
+                <label htmlFor="sug-lng" className="block text-xs text-[#d9f2ec] mb-1">
                   Longitud (opcional)
                 </label>
                 <input
@@ -182,7 +182,7 @@ export default function SuggestEventModal({ open, onClose }) {
                   value={lng}
                   onChange={(e) => setLng(e.target.value)}
                   placeholder="-79.0287"
-                  className="w-full rounded-lg bg-[#07231c] border border-[#f2f7f4]/14 px-3 py-2 text-xs font-mono text-[#f2f7f4] placeholder:text-[#7ea597]"
+                  className="w-full rounded-xl bg-[#0b253a] border border-[#fbbf24]/25 px-3 py-2 text-xs tabular-nums text-[#fffbeb] placeholder:text-[#99cfc4]"
                 />
               </div>
             </div>

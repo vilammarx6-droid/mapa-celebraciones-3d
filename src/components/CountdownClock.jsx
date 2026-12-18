@@ -72,42 +72,42 @@ export default function CountdownClock({
         aria-label={`Enfocar ${evento.titulo} en el globo 3D`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b6d1c6]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#fbbf24]">
             {isChum ? (
-              <Star className="w-4 h-4 text-[#7ea597] shrink-0" strokeWidth={1.5} />
+              <Star className="w-4 h-4 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
             ) : (
-              <Globe2 className="w-4 h-4 text-[#7ea597] shrink-0" strokeWidth={1.5} />
+              <Globe2 className="w-4 h-4 text-[#22d3ee] shrink-0" strokeWidth={1.75} />
             )}
             <span>{badgeLabel}</span>
           </span>
-          <span className="text-xs font-mono tabular-nums text-[#b6d1c6]">
+          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#fbbf24]/15 text-[#fbbf24] tabular-nums">
             {formattedDate}
           </span>
         </div>
 
-        <p className="text-xs text-[#7ea597] mt-2 truncate">{heading}</p>
+        <p className="text-xs text-[#99cfc4] mt-1.5 truncate">{heading}</p>
 
         {clock.status === 'live' ? (
-          <div className="mt-1 inline-flex items-center gap-2 text-xl font-medium text-[#f59e0b]">
-            <Flame className="w-4 h-4 text-[#ea580c]" strokeWidth={1.5} />
+          <div className="mt-1 inline-flex items-center gap-2 font-display text-2xl font-bold text-[#fbbf24]">
+            <Flame className="w-5 h-5 text-[#ef4444]" strokeWidth={1.75} />
             <span>En vivo ahora</span>
           </div>
         ) : clock.status === 'finished' ? (
-          <div className="mt-1 text-lg font-medium text-[#7ea597]">
+          <div className="mt-1 font-display text-lg font-semibold text-[#99cfc4]">
             Finalizada
           </div>
         ) : (
-          <div className="text-2xl font-medium tabular-nums leading-tight mt-1 text-[#f2f7f4]">
+          <div className="font-display text-2xl sm:text-[28px] font-bold tabular-nums leading-tight mt-0.5 text-[#fffbeb]">
             {clock.days}d {hh}h {mm}m {ss}s
           </div>
         )}
 
-        <p className="text-xs text-[#b6d1c6] mt-1 truncate">
-          {evento.titulo} · <span className="text-[#f2f7f4]">{evento.distritoOSede}</span>
+        <p className="text-xs text-[#d9f2ec] mt-1 truncate">
+          {evento.titulo} · <span className="font-semibold text-[#fbbf24]">{evento.distritoOSede}</span>
         </p>
       </button>
 
-      <div className="mt-3 pt-3 border-t border-[#f2f7f4]/10">
+      <div className="mt-2.5 pt-2.5 border-t border-[#fbbf24]/20">
         <QuickReactionBar
           targetId={evento.id}
           lat={evento.lat}

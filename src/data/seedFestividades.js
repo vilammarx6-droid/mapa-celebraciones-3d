@@ -1,5 +1,5 @@
 export const GUARDIAN_REWARD_IMAGES = {
-  'Papá Noel': '/guardians/santa-reward.webp',
+  'Papá Noel': '/guardians/santa.webp',
   'Reyes Magos': '/guardians/reyes.webp',
   'Dragón Imperial': '/guardians/dragon.webp',
   'Guardián del Sol': '/guardians/sol.webp',
