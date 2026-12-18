@@ -220,7 +220,7 @@ export default function InteractiveGuardianCorner({
           onClick={handleBubbleClick}
           onKeyDown={handleBubbleKeyDown}
           aria-label={`Volar en el globo 3D hacia ${activeRec.ciudad}`}
-          className="absolute bottom-full mb-3 right-0 lg:right-0 left-1/2 lg:left-auto -translate-x-1/2 lg:translate-x-0 w-[calc(100vw-24px)] max-w-sm rounded-2xl border border-[#fbbf24]/45 bg-[#082235]/95 backdrop-blur-md px-4 py-3 text-xs leading-relaxed text-[#fffbeb] shadow-2xl z-40 animate-fade-in-up cursor-pointer hover:border-amber-400 hover:bg-emerald-900/85 transition-all text-left group"
+          className="absolute bottom-full mb-3 right-0 lg:right-0 left-1/2 lg:left-auto -translate-x-1/2 lg:translate-x-0 w-[90vw] max-w-sm rounded-2xl border border-[#fbbf24]/45 bg-[#082235]/95 backdrop-blur-md px-4 py-3 text-xs leading-relaxed text-[#fffbeb] shadow-2xl z-40 animate-fade-in-up cursor-pointer hover:border-amber-400 hover:bg-emerald-900/85 transition-all text-left group"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
@@ -257,7 +257,7 @@ export default function InteractiveGuardianCorner({
           Rincón de Guardianes Interactivos — ¡Tócalos!
         </span>
 
-        <div className="flex items-center justify-center gap-1.5 sm:gap-2.5">
+        <div className="flex items-center justify-center gap-2 sm:gap-2.5">
           {GUARDIAN_LIST.map((g) => {
             const imgSrc = GUARDIAN_REWARD_IMAGES[g.nombre] || g.img;
             const isHopping = jumpingName === g.nombre;
@@ -283,7 +283,7 @@ export default function InteractiveGuardianCorner({
                   alt={g.nombre}
                   width={68}
                   height={68}
-                  className={`w-11 h-11 sm:w-16 sm:h-16 md:w-[68px] md:h-[68px] rounded-xl sm:rounded-2xl object-cover object-top border-2 transition-colors ${
+                  className={`w-12 h-12 sm:w-16 sm:h-16 md:w-[68px] md:h-[68px] rounded-2xl object-cover object-top border-2 transition-colors ${
                     isSelected || isTrackActive
                       ? 'border-[#fbbf24] shadow-[0_0_16px_rgba(251,191,36,0.5)]'
                       : 'border-[#fbbf24]/35 group-hover:border-[#fbbf24]'

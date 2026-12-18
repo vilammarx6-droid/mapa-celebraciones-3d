@@ -380,7 +380,7 @@ export default function LaunchFlareModal({
         )}
 
         {step === 'compose' && (
-          <form onSubmit={handleSubmit} className="space-y-3 pt-1">
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
             <div className="flex items-center gap-2 text-xs font-bold text-[#0f3832]">
               <Sparkles className="w-4 h-4 text-[#9b1c2c]" strokeWidth={1.75} />
               <span>Paso 2 de 2 · Guardián destino: {guardian.nombre}</span>
@@ -423,7 +423,7 @@ export default function LaunchFlareModal({
                       setMensaje(idea);
                       setError('');
                     }}
-                    className="text-left rounded-xl border border-[#c89b3c]/50 bg-[#fffaf0] hover:bg-[#f2e4c4] hover:border-[#9b1c2c]/60 px-2.5 py-1.5 text-[11px] leading-snug text-[#46311f] cursor-pointer transition-colors line-clamp-2"
+                    className="text-left rounded-xl border border-[#c89b3c]/50 bg-[#fffaf0] hover:bg-[#f2e4c4] hover:border-[#9b1c2c]/60 px-2.5 py-2 text-[11px] leading-snug text-[#46311f] cursor-pointer transition-colors line-clamp-2"
                   >
                     {idea}
                   </button>
