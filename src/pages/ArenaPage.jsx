@@ -71,6 +71,7 @@ export default function ArenaPage() {
   const [rankingOpen, setRankingOpen] = useState(false);
   const [mailboxOpen, setMailboxOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [mobileClockExpanded, setMobileClockExpanded] = useState(false);
   const [climaActivo, setClimaActivo] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
   const [stamps, setStamps] = useState(() => {
@@ -567,46 +568,100 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 2. TOP HEADER + 15-EVENT STRIP + EXPLORER OF 5,000+ CITIES */}
-      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 px-4 sm:px-6 pt-3 pb-3 bg-gradient-to-b from-[#0b253a]/95 via-[#0b253a]/60 to-transparent">
-        <div className="max-w-[1600px] mx-auto space-y-2.5">
-          <div className="pointer-events-auto flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#0b253a] border border-[#fbbf24]/45 flex items-center justify-center shrink-0">
+      {/* 2. TOP HEADER (2 clean non-overlapping rows on mobile, 1 compact row on desktop) */}
+      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 px-3 sm:px-5 pt-2.5 pb-3 bg-gradient-to-b from-[#0b253a]/95 via-[#0b253a]/75 to-transparent">
+        <div className="max-w-[1600px] mx-auto space-y-2">
+          <div className="pointer-events-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+            {/* Row 1: Title + clear subtitle (never squished on 360px/390px!) */}
+            <div className="flex items-start lg:items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#0b253a] border border-[#fbbf24]/45 flex items-center justify-center shrink-0 mt-0.5 lg:mt-0">
                 <Compass className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
               </div>
-              <div className="min-w-0">
-                <h1 className="font-editorial text-sm sm:text-xl font-bold text-[#fffbeb] leading-snug truncate">
+              <div className="min-w-0 flex-1">
+                <h1 className="font-editorial text-sm sm:text-lg lg:text-xl font-bold text-[#fffbeb] leading-tight">
                   {portadaCopy.titulo}
                 </h1>
-                <p className="hidden md:block text-xs text-[#d9f2ec] truncate mt-0.5">
+                <p className="text-[11px] sm:text-xs text-[#d9f2ec] leading-snug mt-0.5 line-clamp-1 sm:truncate">
                   {portadaCopy.subtitulo}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Music ON / OFF button (default /audio/ambiente.mp3 or active Guardian track) */}
+            {/* Row 2 on mobile: horizontally scrollable LABELED buttons so every feature is obvious! */}
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto hud-scrollbar pb-0.5 lg:pb-0 lg:shrink-0">
+              {/* Buzón / Saludos with live count badge */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMailboxOpen(true);
+                  setRankingOpen(false);
+                }}
+                aria-label="Saludos y Buzón"
+                className={`shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  mailboxOpen ? 'border-[#fbbf24] text-[#fbbf24]' : 'border-[#22d3ee]/45 text-[#fffbeb]'
+                }`}
+              >
+                <Inbox className="w-3.5 h-3.5 text-[#22d3ee] shrink-0" strokeWidth={1.75} />
+                <span className="lg:hidden">Buzón</span>
+                <span className="hidden lg:inline">Saludos / Buzón</span>
+                {bengalas.length > 0 && (
+                  <span className="tabular-nums rounded-full bg-[#22d3ee]/20 text-[#22d3ee] px-1.5 text-[10px] font-bold">
+                    {Math.min(25, bengalas.length)}
+                  </span>
+                )}
+              </button>
+
+              {/* Top Energía */}
+              <button
+                type="button"
+                onClick={() => {
+                  setRankingOpen((v) => !v);
+                  setMailboxOpen(false);
+                }}
+                aria-label="Top Energía"
+                aria-pressed={rankingOpen}
+                className={`shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  rankingOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+                <span className="sm:hidden">Top</span>
+                <span className="hidden sm:inline">Top Energía</span>
+              </button>
+
+              {/* Fiestas & filtros */}
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((v) => !v)}
+                aria-label="Fiestas y filtros"
+                aria-pressed={filtersOpen}
+                className={`shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  filtersOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+                <span>Fiestas</span>
+              </button>
+
+              {/* Music ON / OFF */}
               <button
                 type="button"
                 data-music-control="true"
                 onClick={() => toggleMusic()}
                 aria-label={musicState.enabled ? 'Apagar música festiva' : 'Encender música festiva'}
                 aria-pressed={musicState.enabled}
-                className={`btn-secondary rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                   musicState.enabled ? 'border-[#fbbf24]/55 text-[#fbbf24]' : 'text-[#99cfc4]'
                 }`}
                 title={
                   musicState.guardianName && musicState.enabled
                     ? `Sonando: ${musicState.guardianName}`
-                    : musicState.checked && !musicState.available
-                    ? 'Música festiva (coloca tu MP3 en public/audio/)'
                     : 'Música festiva ON / OFF'
                 }
               >
                 {musicState.enabled ? (
                   <>
-                    <Music className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <Music className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                     <span className="hidden sm:inline">Música ON</span>
                     {musicState.playing && (
                       <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
@@ -618,69 +673,25 @@ export default function ArenaPage() {
                   </>
                 ) : (
                   <>
-                    <VolumeX className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <VolumeX className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                     <span className="hidden sm:inline">Música OFF</span>
                   </>
                 )}
               </button>
 
-              {/* Clima Festivo button (snow + golden sparks toggle) */}
+              {/* Clima Festivo */}
               <button
                 type="button"
                 onClick={() => setClimaActivo((v) => !v)}
                 aria-label={climaActivo ? 'Pausar clima festivo' : 'Activar clima festivo'}
                 aria-pressed={climaActivo}
-                className={`btn-secondary rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                   climaActivo ? 'border-[#22d3ee]/55 text-[#22d3ee]' : 'text-[#99cfc4]'
                 }`}
                 title="Nieve y chispas doradas"
               >
-                <Snowflake className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="hidden sm:inline">Clima Festivo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setRankingOpen((v) => !v);
-                  setMailboxOpen(false);
-                }}
-                aria-label="Top Energía"
-                aria-pressed={rankingOpen}
-                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  rankingOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
-                }`}
-              >
-                <Trophy className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
-                <span className="hidden lg:inline">Top Energía</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMailboxOpen(true);
-                  setRankingOpen(false);
-                }}
-                aria-label="Saludos y Buzón"
-                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  mailboxOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
-                }`}
-              >
-                <Inbox className="w-4 h-4 text-[#22d3ee]" strokeWidth={1.75} />
-                <span className="hidden lg:inline">Saludos / Buzón</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((v) => !v)}
-                aria-label="Fiestas y filtros"
-                aria-pressed={filtersOpen}
-                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  filtersOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
-                }`}
-              >
-                <Sparkles className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
-                <span className="hidden md:inline">Fiestas</span>
+                <Snowflake className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Clima</span>
               </button>
 
               <button
@@ -688,9 +699,9 @@ export default function ArenaPage() {
                 onClick={handleResetGlobal}
                 aria-label="Vista global"
                 title="Vista global"
-                className="btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Globe2 className="w-4 h-4 text-[#22d3ee]" strokeWidth={1.75} />
+                <Globe2 className="w-3.5 h-3.5 text-[#22d3ee] shrink-0" strokeWidth={1.75} />
                 <span className="hidden md:inline">Vista global</span>
               </button>
 
@@ -699,20 +710,21 @@ export default function ArenaPage() {
                 onClick={() => setSuggestOpen(true)}
                 aria-label="Sugerir fiesta"
                 title="Sugerir fiesta"
-                className="btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="shrink-0 btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
-                <span className="hidden md:inline">Sugerir fiesta</span>
+                <Plus className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+                <span className="sm:hidden">Sugerir</span>
+                <span className="hidden sm:inline">Sugerir fiesta</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowGuide((v) => !v)}
-                className="btn-secondary rounded-xl p-1.5 text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
+                className="shrink-0 btn-secondary rounded-xl p-1.5 text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
                 title="Cómo funciona este mapa"
                 aria-label="Cómo funciona este mapa"
               >
-                <HelpCircle className="w-4 h-4" strokeWidth={1.75} />
+                <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -842,8 +854,10 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 3. BOTTOM-LEFT SELECTED TRADITION CARD (Clean on first load; Mailbox opens from header) */}
-      <aside className="pointer-events-none fixed bottom-44 sm:bottom-44 lg:bottom-4 left-4 right-4 sm:right-auto z-20 flex flex-col gap-2 max-w-xs sm:w-80">
+      {/* 3. SELECTED TRADITION CARD:
+          - Desktop (lg+): Always visible bottom-left with stamps pill
+          - Mobile/Tablet (< lg): Sleek 1-line pill chip leaving the 3D globe wide open (tap to expand full card!) */}
+      <aside className="hidden lg:flex pointer-events-none fixed bottom-4 left-4 z-20 flex-col gap-2 w-80">
         {stamps.length > 0 && (
           <div className="pointer-events-auto self-start inline-flex items-center gap-1.5 rounded-full bg-[#082235]/90 border border-[#fbbf24]/50 px-3 py-1 text-[11px] font-bold text-[#fbbf24] shadow-md">
             <Stamp className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -863,9 +877,54 @@ export default function ArenaPage() {
         </div>
       </aside>
 
-      {/* 4. COLLAPSIBLE RANKING PANEL (Starts collapsed on ALL screen sizes for clean first glance!) */}
+      {/* Mobile compact tradition chip / expandable card */}
+      <div className="lg:hidden pointer-events-none fixed bottom-[148px] sm:bottom-[178px] left-3 right-3 z-20 flex flex-col items-center gap-2">
+        {mobileClockExpanded ? (
+          <div className="pointer-events-auto w-full max-w-sm relative">
+            <button
+              type="button"
+              onClick={() => setMobileClockExpanded(false)}
+              aria-label="Minimizar tarjeta de tradición"
+              className="absolute top-2.5 right-2.5 z-10 p-1 rounded-lg bg-[#082235]/90 border border-[#fbbf24]/30 text-[#d9f2ec] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+            <CountdownClock
+              badgeLabel={eventoActivo?.categoria || 'Celebración activa'}
+              heading={`Guardián: ${activeGuardian.nombre}`}
+              evento={eventoActivo}
+              variant="chumbivilcas"
+              onFocus={handleSelectEvento}
+              onEventFinished={handleEventFinished}
+              onReact={handleQuickReaction}
+            />
+          </div>
+        ) : (
+          eventoActivo && (
+            <button
+              type="button"
+              onClick={() => setMobileClockExpanded(true)}
+              className="pointer-events-auto surface-hud rounded-full px-3.5 py-1.5 max-w-full inline-flex items-center gap-2 text-xs text-[#fffbeb] cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
+              <span className="truncate font-semibold">{eventoActivo.distritoOSede}</span>
+              <span className="text-[#99cfc4] shrink-0 tabular-nums">
+                {formatCalendarDate(eventoActivo.fechaISO)}
+              </span>
+              {stamps.length > 0 && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fbbf24]/20 text-[#fbbf24] px-1.5 py-0.5 text-[10px] font-bold shrink-0">
+                  <Stamp className="w-2.5 h-2.5" />
+                  {Math.min(5, stamps.length)}/5
+                </span>
+              )}
+            </button>
+          )
+        )}
+      </div>
+
+      {/* 4. COLLAPSIBLE RANKING PANEL (Starts collapsed on ALL screen sizes!) */}
       {rankingOpen && (
-        <aside className="fixed top-24 right-4 left-4 sm:left-auto sm:w-80 z-30 surface-raised rounded-2xl p-4 space-y-3 animate-fade-in-up">
+        <aside className="fixed top-[116px] lg:top-24 right-3 left-3 sm:left-auto sm:w-80 z-30 surface-raised rounded-2xl p-4 space-y-3 max-h-[65dvh] overflow-y-auto hud-scrollbar animate-fade-in-up">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-[#fbbf24]">
               Lugares con más luz hoy
@@ -926,7 +985,7 @@ export default function ArenaPage() {
       {/* 5. BOTTOM INTERACTIVE WORKSHOP BAR:
           - Mobile/Tablet (< lg): Guardians stacked ABOVE the CTA row so their popup bubble NEVER hides the CTA buttons!
           - Desktop (lg+): CTA buttons centered under the globe, Interactive Guardian Corner neatly in open bottom-right corner! */}
-      <div className="pointer-events-none fixed bottom-2 sm:bottom-3 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 lg:block">
+      <div className="pointer-events-none fixed bottom-0 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:pb-3 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 lg:block lg:pb-0">
         <div className="lg:fixed lg:bottom-4 lg:right-4 pointer-events-auto">
           <InteractiveGuardianCorner
             festividades={allFestividades}
