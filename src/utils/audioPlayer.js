@@ -3,9 +3,7 @@
 // so switching back and forth between all 5 Guardians is instant, reliable, and error-free.
 
 const DEFAULT_MUSIC_URL = '/audio/ambiente.mp3';
-const NORMAL_VOLUME = 0.42;
-const DUCKED_VOLUME = 0.08;
-let targetVolume = NORMAL_VOLUME;
+const TARGET_VOLUME = 0.42;
 
 export const GUARDIAN_AUDIO_TRACKS = {
   'Papá Noel': '/audio/guardian-santa.mp3',
@@ -76,7 +74,7 @@ function fadeAudioVolume(audio, toVol, durationMs, onComplete) {
     return;
   }
   clearFade(audio);
-  const fromVol = typeof audio.volume === 'number' ? audio.volume : targetVolume;
+  const fromVol = typeof audio.volume === 'number' ? audio.volume : TARGET_VOLUME;
   const clampedTo = Math.max(0, Math.min(1, toVol));
   if (Math.abs(clampedTo - fromVol) < 0.01 || durationMs <= 0) {
     try {
@@ -181,7 +179,7 @@ function switchAndPlayTrack(targetUrl, guardianName = null) {
 
   // Keep a small non-zero starting volume for audible immediate feedback + smooth fade in
   try {
-    nextAudio.volume = nextAudio.paused ? 0.08 : Math.min(targetVolume, Math.max(0.08, nextAudio.volume));
+    nextAudio.volume = nextAudio.paused ? 0.08 : Math.min(TARGET_VOLUME, Math.max(0.08, nextAudio.volume));
   } catch {
     // ignore
   }
@@ -204,7 +202,7 @@ function switchAndPlayTrack(targetUrl, guardianName = null) {
           musicAvailable = true;
           availabilityChecked = true;
           isPlaying = true;
-          fadeAudioVolume(nextAudio, targetVolume, 320);
+          fadeAudioVolume(nextAudio, TARGET_VOLUME, 320);
           notify();
           return true;
         })
@@ -218,7 +216,7 @@ function switchAndPlayTrack(targetUrl, guardianName = null) {
     musicAvailable = true;
     availabilityChecked = true;
     isPlaying = true;
-    fadeAudioVolume(nextAudio, targetVolume, 320);
+    fadeAudioVolume(nextAudio, TARGET_VOLUME, 320);
     notify();
     return Promise.resolve(true);
   } catch {
@@ -238,13 +236,6 @@ export async function playGuardianTrack(guardianName) {
   musicEnabled = true;
   const targetUrl = GUARDIAN_AUDIO_TRACKS[guardianName] || DEFAULT_MUSIC_URL;
   return switchAndPlayTrack(targetUrl, guardianName);
-}
-
-export function setMusicDuck(ducked) {
-  targetVolume = ducked ? DUCKED_VOLUME : NORMAL_VOLUME;
-  if (bgAudio && !bgAudio.paused && musicEnabled) {
-    fadeAudioVolume(bgAudio, targetVolume, 220);
-  }
 }
 
 export function stopBackgroundMusic() {
