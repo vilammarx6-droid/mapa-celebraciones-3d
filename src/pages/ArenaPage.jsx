@@ -248,18 +248,39 @@ export default function ArenaPage() {
   const maxEnergia = Math.max(1, ...topSedes.map((s) => s.energia));
   const activeGuardian = useMemo(() => resolveGuardian(eventoActivo), [eventoActivo]);
 
+  const applyEventoSelection = useCallback(
+    (evento, { altitude = 0.9, duration = 1500, pulseRings = false } = {}) => {
+      if (!evento) return;
+      setEventoActivo(evento);
+      setCameraTarget({
+        lat: Number(evento.lat),
+        lng: Number(evento.lng),
+        altitude,
+        duration,
+        autoRotate: false,
+        nonce: Date.now(),
+      });
+      if (pulseRings) {
+        triggerTripleShockwave(
+          Number(evento.lat),
+          Number(evento.lng),
+          Boolean(evento.fijadaEnPortada || evento.energiaTotal > 0)
+        );
+      }
+    },
+    [triggerTripleShockwave]
+  );
+
   const handleSelectEvento = (evento) => {
-    if (!evento) return;
-    setEventoActivo(evento);
-    setCameraTarget({
-      lat: Number(evento.lat),
-      lng: Number(evento.lng),
-      altitude: 0.9,
-      duration: 1500,
-      autoRotate: false,
-      nonce: Date.now(),
-    });
+    applyEventoSelection(evento, { altitude: 0.9, duration: 1500 });
   };
+
+  const handleSelectGuardianRecommendation = useCallback(
+    (evento) => {
+      applyEventoSelection(evento, { altitude: 0.75, duration: 1800, pulseRings: true });
+    },
+    [applyEventoSelection]
+  );
 
   const handleQuickReaction = useCallback(
     ({ kind, x, y, lat, lng }) => {
@@ -526,9 +547,10 @@ export default function ArenaPage() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Music ON / OFF button (Google Flow Music /audio/ambiente.mp3 loop) */}
+              {/* Music ON / OFF button (default /audio/ambiente.mp3 or active Guardian track) */}
               <button
                 type="button"
+                data-music-control="true"
                 onClick={() => toggleMusic()}
                 aria-label={musicState.enabled ? 'Apagar música festiva' : 'Encender música festiva'}
                 aria-pressed={musicState.enabled}
@@ -536,8 +558,10 @@ export default function ArenaPage() {
                   musicState.enabled ? 'border-[#fbbf24]/55 text-[#fbbf24]' : 'text-[#99cfc4]'
                 }`}
                 title={
-                  musicState.checked && !musicState.available
-                    ? 'Música festiva (coloca tu MP3 en public/audio/ambiente.mp3)'
+                  musicState.guardianName && musicState.enabled
+                    ? `Sonando: ${musicState.guardianName}`
+                    : musicState.checked && !musicState.available
+                    ? 'Música festiva (coloca tu MP3 en public/audio/)'
                     : 'Música festiva ON / OFF'
                 }
               >
@@ -864,7 +888,12 @@ export default function ArenaPage() {
           - Desktop (lg+): CTA buttons centered under the globe, Interactive Guardian Corner neatly in open bottom-right corner! */}
       <div className="pointer-events-none fixed bottom-2 sm:bottom-3 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 lg:block">
         <div className="lg:fixed lg:bottom-4 lg:right-4 pointer-events-auto">
-          <InteractiveGuardianCorner onTriggerToyShower={handleTriggerToyShower} />
+          <InteractiveGuardianCorner
+            festividades={allFestividades}
+            musicState={musicState}
+            onTriggerToyShower={handleTriggerToyShower}
+            onSelectRecommendation={handleSelectGuardianRecommendation}
+          />
         </div>
 
         <div className="pointer-events-auto flex items-center justify-center gap-2 lg:fixed lg:bottom-4 lg:left-1/2 lg:-translate-x-1/2">

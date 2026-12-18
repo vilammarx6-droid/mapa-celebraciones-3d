@@ -357,7 +357,7 @@ export default function GameGlobe({
     const pov = {
       lat: Number(cameraTarget.lat),
       lng: Number(cameraTarget.lng),
-      altitude: Math.max(0.9, Number(cameraTarget.altitude || 2.2)),
+      altitude: Math.max(0.75, Number(cameraTarget.altitude || 2.2)),
     };
     setCameraPov(pov);
     globe.pointOfView(pov, prefersReducedMotion() ? 0 : (cameraTarget.duration ?? 1500));
