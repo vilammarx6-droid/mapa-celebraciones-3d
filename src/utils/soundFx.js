@@ -1,0 +1,15 @@
+export {
+  installAutoAudioUnlock,
+  isSoundEnabled,
+  playCoalImpact,
+  playFlareLaunch,
+  playPointChime,
+  playSpaceWhoosh,
+  playSparkReaction,
+  playSpatialChime,
+  playSurpriseSpin,
+  setSoundEnabled,
+  subscribeSoundState,
+  toggleSound,
+  unlockAudio,
+} from './soundEngine';
