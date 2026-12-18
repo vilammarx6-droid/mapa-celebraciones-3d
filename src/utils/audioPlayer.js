@@ -1,8 +1,9 @@
-// Real HTMLAudioElement music player (zero Web Audio API oscillators / beeps).
-// Supports default ambient (/audio/ambiente.mp3) and dedicated per-Guardian tracks with smooth crossfading.
+// Real HTMLAudioElement music & SFX player (zero Web Audio API oscillators / beeps).
+// Keeps one persistent HTMLAudioElement per track in a cache (NEVER clears .src on switch!)
+// so switching back and forth between all 5 Guardians is instant, reliable, and error-free.
 
 const DEFAULT_MUSIC_URL = '/audio/ambiente.mp3';
-const TARGET_VOLUME = 0.35;
+const TARGET_VOLUME = 0.42;
 
 export const GUARDIAN_AUDIO_TRACKS = {
   'Papá Noel': '/audio/guardian-santa.mp3',
@@ -12,19 +13,20 @@ export const GUARDIAN_AUDIO_TRACKS = {
   'Espíritu Catrina': '/audio/guardian-catrina.mp3',
 };
 
+const audioCache = new Map(); // url -> HTMLAudioElement
+const fadeTimers = new Map(); // HTMLAudioElement -> intervalId
+const sfxTemplateCache = new Map(); // url -> HTMLAudioElement
+
 let bgAudio = null;
 let currentTrackUrl = DEFAULT_MUSIC_URL;
 let currentGuardianName = null;
 let availabilityChecked = false;
-let musicAvailable = false;
+let musicAvailable = true;
 let musicEnabled = true;
 let isPlaying = false;
 let userHasInteracted = false;
 let switchSeq = 0;
 
-const fadeIntervals = new Set();
-const trackAvailability = new Map();
-const cueAvailability = new Map();
 const listeners = new Set();
 
 function notify() {
@@ -58,78 +60,101 @@ export function subscribeMusicState(cb) {
   return () => listeners.delete(cb);
 }
 
-function clearFadeTimer(timer) {
-  if (timer) {
-    clearInterval(timer);
-    fadeIntervals.delete(timer);
+function clearFade(audio) {
+  const t = fadeTimers.get(audio);
+  if (t) {
+    clearInterval(t);
+    fadeTimers.delete(audio);
   }
 }
 
-function fadeAudioVolume(audio, fromVol, toVol, durationMs, onComplete) {
+function fadeAudioVolume(audio, toVol, durationMs, onComplete) {
   if (!audio) {
+    onComplete?.();
+    return;
+  }
+  clearFade(audio);
+  const fromVol = typeof audio.volume === 'number' ? audio.volume : TARGET_VOLUME;
+  const clampedTo = Math.max(0, Math.min(1, toVol));
+  if (Math.abs(clampedTo - fromVol) < 0.01 || durationMs <= 0) {
+    try {
+      audio.volume = clampedTo;
+    } catch {
+      // ignore
+    }
     onComplete?.();
     return;
   }
   const steps = Math.max(4, Math.round(durationMs / 25));
   let step = 0;
-  try {
-    audio.volume = Math.max(0, Math.min(1, fromVol));
-  } catch {
-    // ignore readonly volume
-  }
   const timer = setInterval(() => {
     step += 1;
     const progress = Math.min(1, step / steps);
-    const nextVol = fromVol + (toVol - fromVol) * progress;
+    const nextVol = fromVol + (clampedTo - fromVol) * progress;
     try {
       audio.volume = Math.max(0, Math.min(1, nextVol));
     } catch {
       // ignore
     }
     if (progress >= 1) {
-      clearFadeTimer(timer);
+      clearFade(audio);
       onComplete?.();
     }
   }, 25);
-  fadeIntervals.add(timer);
+  fadeTimers.set(audio, timer);
 }
 
-function fadeOutAndDispose(oldAudio, durationMs = 280) {
-  if (!oldAudio) return;
-  const startVol = typeof oldAudio.volume === 'number' ? oldAudio.volume : TARGET_VOLUME;
-  if (oldAudio.paused || startVol <= 0.01) {
-    try {
-      oldAudio.pause();
-      oldAudio.src = '';
-    } catch {
-      // ignore
-    }
-    return;
-  }
-  fadeAudioVolume(oldAudio, startVol, 0, durationMs, () => {
-    try {
-      oldAudio.pause();
-      oldAudio.src = '';
-    } catch {
-      // ignore
-    }
+function getOrCreateTrackAudio(url) {
+  if (audioCache.has(url)) return audioCache.get(url);
+  const audio = new Audio(url);
+  audio._pulseUrl = url;
+  audio.loop = true;
+  audio.preload = 'auto';
+  audio.volume = 0;
+
+  audio.addEventListener('play', () => {
+    if (bgAudio !== audio) return;
+    musicAvailable = true;
+    availabilityChecked = true;
+    isPlaying = true;
+    notify();
   });
+
+  audio.addEventListener('pause', () => {
+    if (bgAudio !== audio) return;
+    isPlaying = false;
+    notify();
+  });
+
+  audio.addEventListener('error', () => {
+    // Only report error for the currently active track and never blacklist permanently on abort
+    if (bgAudio !== audio) return;
+    if (audio.error && audio.error.code === 1) return; // MEDIA_ERR_ABORTED
+    availabilityChecked = true;
+    isPlaying = false;
+    notify();
+  });
+
+  audioCache.set(url, audio);
+  return audio;
 }
 
-async function checkAudioUrlExists(url) {
-  if (trackAvailability.has(url)) return trackAvailability.get(url);
-  if (typeof window === 'undefined' || typeof fetch !== 'function') {
-    return false;
-  }
-  try {
-    const resp = await fetch(url, { method: 'HEAD' });
-    const ct = String(resp.headers.get('content-type') || '').toLowerCase();
-    const ok = resp.ok && (ct.includes('audio') || ct.includes('mpeg') || ct.includes('octet-stream'));
-    trackAvailability.set(url, ok);
-    return ok;
-  } catch {
-    trackAvailability.set(url, false);
-    return false;
+function fadeOutOtherTracks(activeAudio, durationMs = 220) {
+  for (const audio of audioCache.values()) {
+    if (audio === activeAudio) continue;
+    if (!audio.paused || audio.volume > 0.01) {
+      fadeAudioVolume(audio, 0, durationMs, () => {
+        if (bgAudio !== audio) {
+          try {
+            audio.pause();
+          } catch {
+            // ignore
+          }
+        }
+      });
+    } else {
+      clearFade(audio);
+    }
   }
 }
 
@@ -139,99 +164,45 @@ function switchAndPlayTrack(targetUrl, guardianName = null) {
   currentTrackUrl = targetUrl;
   currentGuardianName = guardianName;
 
-  // Reuse active element cleanly if already loaded on this exact URL
-  if (bgAudio && bgAudio._pulseUrl === targetUrl) {
-    bgAudio.loop = true;
-    bgAudio.volume = Math.min(bgAudio.volume || 0.04, TARGET_VOLUME);
+  const nextAudio = getOrCreateTrackAudio(targetUrl);
+  bgAudio = nextAudio;
+  clearFade(nextAudio);
+  fadeOutOtherTracks(nextAudio, 220);
+
+  if (nextAudio.ended) {
     try {
-      const playResult = bgAudio.play();
-      if (playResult && typeof playResult.then === 'function') {
-        return playResult
-          .then(() => {
-            if (switchSeq !== mySeq || !musicEnabled) return false;
-            musicAvailable = true;
-            availabilityChecked = true;
-            isPlaying = true;
-            fadeAudioVolume(bgAudio, bgAudio.volume || 0.04, TARGET_VOLUME, 280);
-            notify();
-            return true;
-          })
-          .catch(() => {
-            if (switchSeq !== mySeq) return false;
-            isPlaying = false;
-            notify();
-            return false;
-          });
-      }
+      nextAudio.currentTime = 0;
     } catch {
-      isPlaying = false;
-      notify();
-      return Promise.resolve(false);
+      // ignore
     }
   }
 
-  // Smooth crossfade out of previous track
-  const prevAudio = bgAudio;
-  if (prevAudio) {
-    bgAudio = null;
-    fadeOutAndDispose(prevAudio, 280);
+  // Keep a small non-zero starting volume for audible immediate feedback + smooth fade in
+  try {
+    nextAudio.volume = nextAudio.paused ? 0.08 : Math.min(TARGET_VOLUME, Math.max(0.08, nextAudio.volume));
+  } catch {
+    // ignore
   }
 
-  if (trackAvailability.get(targetUrl) === false) {
-    musicAvailable = false;
-    availabilityChecked = true;
-    isPlaying = false;
-    notify();
-    return Promise.resolve(false);
-  }
-
-  const nextAudio = new Audio(targetUrl);
-  nextAudio._pulseUrl = targetUrl;
-  nextAudio.loop = true;
-  nextAudio.preload = 'auto';
-  nextAudio.volume = 0.04;
-  bgAudio = nextAudio;
-
-  nextAudio.addEventListener('play', () => {
-    if (bgAudio !== nextAudio || switchSeq !== mySeq) return;
-    musicAvailable = true;
-    availabilityChecked = true;
-    isPlaying = true;
-    notify();
-  });
-  nextAudio.addEventListener('pause', () => {
-    if (bgAudio !== nextAudio || switchSeq !== mySeq) return;
-    isPlaying = false;
-    notify();
-  });
-  nextAudio.addEventListener('error', () => {
-    trackAvailability.set(targetUrl, false);
-    if (bgAudio !== nextAudio || switchSeq !== mySeq) return;
-    musicAvailable = false;
-    availabilityChecked = true;
-    isPlaying = false;
-    notify();
-  });
-
-  // Trigger play synchronously inside user gesture without awaiting HEAD first
   try {
     const playPromise = nextAudio.play();
     if (playPromise && typeof playPromise.then === 'function') {
       return playPromise
         .then(() => {
           if (bgAudio !== nextAudio || switchSeq !== mySeq || !musicEnabled) {
-            try {
-              nextAudio.pause();
-            } catch {
-              // ignore
+            if (bgAudio !== nextAudio || !musicEnabled) {
+              try {
+                nextAudio.pause();
+              } catch {
+                // ignore
+              }
             }
             return false;
           }
-          trackAvailability.set(targetUrl, true);
           musicAvailable = true;
           availabilityChecked = true;
           isPlaying = true;
-          fadeAudioVolume(nextAudio, 0.04, TARGET_VOLUME, 360);
+          fadeAudioVolume(nextAudio, TARGET_VOLUME, 320);
           notify();
           return true;
         })
@@ -242,6 +213,11 @@ function switchAndPlayTrack(targetUrl, guardianName = null) {
           return false;
         });
     }
+    musicAvailable = true;
+    availabilityChecked = true;
+    isPlaying = true;
+    fadeAudioVolume(nextAudio, TARGET_VOLUME, 320);
+    notify();
     return Promise.resolve(true);
   } catch {
     isPlaying = false;
@@ -264,17 +240,18 @@ export async function playGuardianTrack(guardianName) {
 
 export function stopBackgroundMusic() {
   switchSeq += 1;
-  const active = bgAudio;
   isPlaying = false;
   notify();
-  if (active && !active.paused) {
-    fadeAudioVolume(active, active.volume || TARGET_VOLUME, 0, 200, () => {
-      try {
-        active.pause();
-      } catch {
-        // ignore
-      }
-    });
+  for (const audio of audioCache.values()) {
+    if (!audio.paused) {
+      fadeAudioVolume(audio, 0, 180, () => {
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+      });
+    }
   }
 }
 
@@ -295,17 +272,11 @@ export function installAutoMusicUnlock() {
   const onFirstGesture = (ev) => {
     userHasInteracted = true;
     const target = ev?.target;
-    if (target?.closest?.('[data-music-control], [data-guardian-btn]')) {
+    if (target?.closest?.('[data-music-control], [data-guardian-btn], [data-sfx-btn]')) {
       return;
     }
     if (musicEnabled) {
       startBackgroundMusic();
-    } else {
-      checkAudioUrlExists(currentTrackUrl || DEFAULT_MUSIC_URL).then((ok) => {
-        musicAvailable = ok;
-        availabilityChecked = true;
-        notify();
-      });
     }
   };
   window.addEventListener('pointerdown', onFirstGesture, { passive: true, once: true });
@@ -316,23 +287,32 @@ export function installAutoMusicUnlock() {
   };
 }
 
-// Optional real audio cue player (only plays if a real file exists, zero synthetic oscillator fallback)
-export async function playOptionalAudioCue(filePath, volume = 0.35) {
-  if (!musicEnabled || !userHasInteracted || typeof window === 'undefined') return;
-  if (!cueAvailability.has(filePath)) {
-    try {
-      const resp = await fetch(filePath, { method: 'HEAD' });
-      const ct = String(resp.headers.get('content-type') || '').toLowerCase();
-      cueAvailability.set(filePath, resp.ok && ct.includes('audio'));
-    } catch {
-      cueAvailability.set(filePath, false);
-    }
-  }
-  if (!cueAvailability.get(filePath)) return;
+// Synchronous real MP3 SFX playback directly inside user gesture (zero HEAD await, zero oscillators).
+export function playOptionalAudioCue(filePath, volume = 0.65, { force = false } = {}) {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  if (!force && (!musicEnabled || !userHasInteracted)) return;
+  userHasInteracted = true;
   try {
-    const fx = new Audio(filePath);
-    fx.volume = volume;
-    await fx.play();
+    let base = sfxTemplateCache.get(filePath);
+    if (!base) {
+      base = new Audio(filePath);
+      base.preload = 'auto';
+      sfxTemplateCache.set(filePath, base);
+    }
+    // Clone node so rapid taps overlap cleanly without cutting off previous SFX
+    const fx = base.paused ? base : base.cloneNode(true);
+    fx.volume = Math.max(0, Math.min(1, volume));
+    if (fx === base) {
+      try {
+        fx.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    const p = fx.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
   } catch {
     // ignore playback rejection
   }

@@ -283,29 +283,37 @@ export default function ArenaPage() {
   );
 
   const handleQuickReaction = useCallback(
-    ({ kind, x, y, lat, lng }) => {
-      const reduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-      if (!reduced) {
-        const colors = REACTION_PALETTE[kind] || REACTION_PALETTE.chispa;
-        const burstId = `burst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const particles = Array.from({ length: 14 }, (_, idx) => {
-          const angle = (Math.PI * 2 * idx) / 14 + (Math.random() - 0.5) * 0.4;
-          const dist = 34 + Math.random() * 44;
-          return {
-            dx: Math.round(Math.cos(angle) * dist),
-            dy: Math.round(Math.sin(angle) * dist - 14),
-            size: 5 + Math.floor(Math.random() * 5),
-            color: colors[idx % colors.length],
-          };
-        });
-        setSparkBursts((prev) => [...prev.slice(-6), { id: burstId, x, y, particles }]);
-        setTimeout(() => {
-          setSparkBursts((prev) => prev.filter((b) => b.id !== burstId));
-        }, 760);
-      }
+    ({ kind, label, x, y, lat, lng }) => {
+      const colors = REACTION_PALETTE[kind] || REACTION_PALETTE.chispa;
+      const ringColor = colors[0] || '#fbbf24';
+      const burstId = `burst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const particles = Array.from({ length: 18 }, (_, idx) => {
+        const angle = (Math.PI * 2 * idx) / 18 + (Math.random() - 0.5) * 0.35;
+        const dist = 54 + Math.random() * 82;
+        return {
+          dx: Math.round(Math.cos(angle) * dist),
+          dy: Math.round(Math.sin(angle) * dist - 26),
+          size: 8 + Math.floor(Math.random() * 8),
+          color: colors[idx % colors.length],
+        };
+      });
+      const icons = Array.from({ length: 6 }, (_, idx) => {
+        const angle = (Math.PI * 2 * idx) / 6 + (Math.random() - 0.5) * 0.4;
+        const dist = 68 + Math.random() * 72;
+        return {
+          dx: Math.round(Math.cos(angle) * dist),
+          dy: Math.round(Math.sin(angle) * dist - 34),
+          size: 18 + Math.floor(Math.random() * 8),
+          color: colors[idx % colors.length],
+        };
+      });
+      setSparkBursts((prev) => [
+        ...prev.slice(-8),
+        { id: burstId, kind, label: label || kind, ringColor, x, y, particles, icons },
+      ]);
+      setTimeout(() => {
+        setSparkBursts((prev) => prev.filter((b) => b.id !== burstId));
+      }, 980);
 
       const rLat = Number(lat ?? eventoActivo?.lat);
       const rLng = Number(lng ?? eventoActivo?.lng);
