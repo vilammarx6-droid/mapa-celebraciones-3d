@@ -734,8 +734,8 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 3. BOTTOM-LEFT UNIFIED VERTICAL CONTAINER (zero overlap with bottom Guardian + CTA dock!) */}
-      <aside className="pointer-events-none fixed bottom-44 sm:bottom-36 lg:bottom-28 left-4 right-4 sm:right-auto z-20 flex flex-col gap-3 max-w-sm">
+      {/* 3. BOTTOM-LEFT UNIFIED VERTICAL CONTAINER (Starts below header top-36 / clears mobile bottom dock cleanly!) */}
+      <aside className="pointer-events-none fixed bottom-44 sm:bottom-44 lg:bottom-4 lg:top-36 lg:justify-end left-4 right-4 sm:right-auto z-20 flex flex-col gap-2.5 max-w-xs sm:w-80">
         <LiveFlareStream
           bengalas={bengalas}
           onSelectFlare={(b) => handleFlyToCoords(b.endLat, b.endLng)}
@@ -859,9 +859,15 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 5. BOTTOM INTERACTIVE WORKSHOP BAR: 5 Touchable Guardians + Viaje Sorpresa + Primary Crimson CTA */}
-      <div className="pointer-events-none fixed bottom-2 sm:bottom-3 left-0 right-0 z-30 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-4 px-3">
-        <div className="pointer-events-auto flex items-center gap-2 order-1 lg:order-2">
+      {/* 5. BOTTOM INTERACTIVE WORKSHOP BAR:
+          - Mobile/Tablet (< lg): Guardians stacked ABOVE the CTA row so their popup bubble NEVER hides the CTA buttons!
+          - Desktop (lg+): CTA buttons centered under the globe, Interactive Guardian Corner neatly in open bottom-right corner! */}
+      <div className="pointer-events-none fixed bottom-2 sm:bottom-3 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 lg:block">
+        <div className="lg:fixed lg:bottom-4 lg:right-4 pointer-events-auto">
+          <InteractiveGuardianCorner onTriggerToyShower={handleTriggerToyShower} />
+        </div>
+
+        <div className="pointer-events-auto flex items-center justify-center gap-2 lg:fixed lg:bottom-4 lg:left-1/2 lg:-translate-x-1/2">
           <button
             type="button"
             disabled={spinBoost || !allFestividades.length}
@@ -888,10 +894,6 @@ export default function ArenaPage() {
             <span className="sm:hidden">Enviar bengala</span>
             <span className="hidden sm:inline">Enviar bengala desde tu ciudad</span>
           </button>
-        </div>
-
-        <div className="order-2 lg:order-1">
-          <InteractiveGuardianCorner onTriggerToyShower={handleTriggerToyShower} />
         </div>
       </div>
 

@@ -6,7 +6,7 @@ import QuickReactionBar from './QuickReactionBar';
 export default function LiveFlareStream({ bengalas = [], onSelectFlare, onReact }) {
   const [visible, setVisible] = useState(true);
   const [expandedOpen, setExpandedOpen] = useState(false);
-  const recent = bengalas.slice(0, 3);
+  const recent = bengalas.slice(0, 2);
 
   useEffect(() => {
     if (!expandedOpen) return;
@@ -56,14 +56,14 @@ export default function LiveFlareStream({ bengalas = [], onSelectFlare, onReact 
         <div className="flex flex-col-reverse gap-2">
           {recent.map((b, idx) => {
             const isLegendary = Boolean(b.esLegendaria);
-            const mobileHide = idx >= 2 ? 'hidden md:block' : '';
-            const opacityClass =
-              idx === 0 ? 'opacity-100' : idx === 1 ? 'opacity-92' : 'opacity-85';
+            // Max 1 compact bubble on phones (< 768px), 2 cleanly on tablet/desktop (all 25 via modal)
+            const mobileHide = idx >= 1 ? 'hidden md:block' : '';
+            const opacityClass = idx === 0 ? 'opacity-100' : 'opacity-92';
 
             return (
               <div
                 key={b.id}
-                className={`${mobileHide} pointer-events-auto animate-fade-in-up surface-hud rounded-2xl px-3.5 py-2.5 ${opacityClass} ${
+                className={`${mobileHide} pointer-events-auto animate-fade-in-up surface-hud rounded-2xl px-3 py-2 ${opacityClass} ${
                   isLegendary ? 'border-[#fbbf24]/60' : ''
                 }`}
               >

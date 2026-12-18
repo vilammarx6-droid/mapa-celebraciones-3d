@@ -82,7 +82,7 @@ export default function InteractiveGuardianCorner({ onTriggerToyShower }) {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-[90vw] max-w-sm surface-raised rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#fffbeb] shadow-2xl z-40 animate-fade-in-up"
+          className="absolute bottom-full mb-3 right-0 lg:right-0 left-1/2 lg:left-auto -translate-x-1/2 lg:translate-x-0 w-[90vw] max-w-sm surface-raised rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#fffbeb] shadow-2xl z-40 animate-fade-in-up"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
