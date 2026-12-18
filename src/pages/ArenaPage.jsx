@@ -3,14 +3,17 @@ import {
   Compass,
   Globe2,
   HelpCircle,
+  Inbox,
+  Mail,
   MapPin,
   Music,
   Plus,
   Rocket,
   Search,
-  Send,
   Shuffle,
   Snowflake,
+  Sparkles,
+  Stamp,
   Trophy,
   VolumeX,
   X,
@@ -49,6 +52,7 @@ import { resolvePortadaCopy } from '../utils/headline';
 const GameGlobe = React.lazy(() => import('../components/GameGlobe'));
 const GUIDE_SEEN_KEY = 'celebrations_guide_seen_v2';
 const DISCOVERED_KEY = 'celebrations_discovered_today_v2';
+const STAMPS_KEY = 'pulse_stamps_v1';
 
 const REACTION_PALETTE = {
   calor: ['#ef4444', '#fb923c', '#fbbf24'],
@@ -64,13 +68,17 @@ export default function ArenaPage() {
   const [bengalas, setBengalas] = useState([]);
   const [portadaConfig, setPortadaConfig] = useState(null);
   const [filtro, setFiltro] = useState('todos');
-  const [mobileRankingOpen, setMobileRankingOpen] = useState(false);
+  const [rankingOpen, setRankingOpen] = useState(false);
+  const [mailboxOpen, setMailboxOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [climaActivo, setClimaActivo] = useState(true);
-  const [showGuide, setShowGuide] = useState(() => {
+  const [showGuide, setShowGuide] = useState(false);
+  const [stamps, setStamps] = useState(() => {
     try {
-      return !localStorage.getItem(GUIDE_SEEN_KEY);
+      const saved = JSON.parse(localStorage.getItem(STAMPS_KEY) || '[]');
+      return Array.isArray(saved) ? saved : [];
     } catch {
-      return true;
+      return [];
     }
   });
 
@@ -432,52 +440,75 @@ export default function ArenaPage() {
     [firestoreFestividades]
   );
 
-  const handleFlareEvaluated = (res) => {
+  const launchHeroFlare = useCallback(
+    (payload) => {
+      if (!payload?.origin || !payload?.evento) return;
+      const { id, origin, evento, mensaje, alias, puntaje, esLegendaria, guardian } = payload;
+
+      const stampKey = guardian?.nombre || evento.id || evento.distritoOSede;
+      if (stampKey) {
+        setStamps((prev) => {
+          if (prev.includes(stampKey)) return prev;
+          const next = [...prev, stampKey].slice(0, 5);
+          try {
+            localStorage.setItem(STAMPS_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+
+      const heroObj = {
+        id: id || `hero-${Date.now()}`,
+        startLat: origin.lat,
+        startLng: origin.lng,
+        endLat: evento.lat,
+        endLng: evento.lng,
+        alias,
+        mensaje,
+        destinoFiesta: evento.titulo,
+        puntaje,
+        esLegendaria: Boolean(esLegendaria),
+      };
+
+      const midLat = (Number(origin.lat) + Number(evento.lat)) / 2;
+      const midLng = (Number(origin.lng) + Number(evento.lng)) / 2;
+      setHeroFlare(heroObj);
+      setCameraTarget({
+        lat: midLat,
+        lng: midLng,
+        altitude: 1.35,
+        duration: 1200,
+        autoRotate: false,
+        nonce: Date.now(),
+      });
+
+      setTimeout(() => {
+        triggerTripleShockwave(evento.lat, evento.lng, Boolean(esLegendaria), heroObj);
+      }, 1300);
+
+      setTimeout(() => {
+        setHeroFlare((curr) => (curr?.id === heroObj.id ? null : curr));
+      }, 5200);
+    },
+    [triggerTripleShockwave]
+  );
+
+  const handleCoalRejected = (res) => {
     setLaunchOpen(false);
     setGuardianOutcome(res);
   };
 
   const handleConfirmOwnLaunch = () => {
     if (!guardianOutcome) return;
-    const { id, origin, evento, mensaje, alias, puntaje, esLegendaria } = guardianOutcome;
+    const payload = guardianOutcome;
     setGuardianOutcome(null);
-
-    const heroObj = {
-      id: id || `hero-${Date.now()}`,
-      startLat: origin.lat,
-      startLng: origin.lng,
-      endLat: evento.lat,
-      endLng: evento.lng,
-      alias,
-      mensaje,
-      destinoFiesta: evento.titulo,
-      puntaje,
-      esLegendaria: Boolean(esLegendaria),
-    };
-
-    const midLat = (Number(origin.lat) + Number(evento.lat)) / 2;
-    const midLng = (Number(origin.lng) + Number(evento.lng)) / 2;
-    setHeroFlare(heroObj);
-    setCameraTarget({
-      lat: midLat,
-      lng: midLng,
-      altitude: 1.35,
-      duration: 1200,
-      autoRotate: false,
-      nonce: Date.now(),
-    });
-
-    setTimeout(() => {
-      triggerTripleShockwave(evento.lat, evento.lng, Boolean(esLegendaria), heroObj);
-    }, 1300);
-
-    setTimeout(() => {
-      setHeroFlare((curr) => (curr?.id === heroObj.id ? null : curr));
-    }, 5200);
+    launchHeroFlare(payload);
   };
 
   const handleFlyToCoords = (lat, lng) => {
-    setMobileRankingOpen(false);
+    setRankingOpen(false);
     setCameraTarget({
       lat: Number(lat),
       lng: Number(lng),
@@ -610,14 +641,46 @@ export default function ArenaPage() {
 
               <button
                 type="button"
-                onClick={() => setMobileRankingOpen((v) => !v)}
-                aria-label="Ver lugares con más luz hoy"
-                className={`lg:hidden btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  mobileRankingOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
+                onClick={() => {
+                  setRankingOpen((v) => !v);
+                  setMailboxOpen(false);
+                }}
+                aria-label="Top Energía"
+                aria-pressed={rankingOpen}
+                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  rankingOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
                 }`}
               >
                 <Trophy className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
-                <span className="hidden md:inline">Lugares con luz</span>
+                <span className="hidden lg:inline">Top Energía</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMailboxOpen(true);
+                  setRankingOpen(false);
+                }}
+                aria-label="Saludos y Buzón"
+                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  mailboxOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
+                }`}
+              >
+                <Inbox className="w-4 h-4 text-[#22d3ee]" strokeWidth={1.75} />
+                <span className="hidden lg:inline">Saludos / Buzón</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((v) => !v)}
+                aria-label="Fiestas y filtros"
+                aria-pressed={filtersOpen}
+                className={`btn-secondary rounded-xl px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  filtersOpen ? 'border-[#fbbf24] text-[#fbbf24]' : ''
+                }`}
+              >
+                <Sparkles className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.75} />
+                <span className="hidden md:inline">Fiestas</span>
               </button>
 
               <button
@@ -654,63 +717,76 @@ export default function ArenaPage() {
             </div>
           </div>
 
-          <div className="pointer-events-auto lg:pr-88 flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto hud-scrollbar">
-              {[
-                { id: 'todos', label: 'Todo el planeta' },
-                { id: 'proximas', label: 'Próximas' },
-                { id: 'tradicion', label: 'Tradición y cultura' },
-                { id: 'capitales', label: 'Grandes capitales' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setFiltro(t.id)}
-                  className={`shrink-0 px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer transition-colors border ${
-                    filtro === t.id
-                      ? 'bg-[#fbbf24] text-[#0b253a] border-[#fbbf24]'
-                      : 'bg-[#0b253a]/80 border-[#fbbf24]/20 text-[#d9f2ec] hover:text-[#fffbeb]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto hud-scrollbar pb-0.5">
-              {festividadesBarra.map((f) => {
-                const active = eventoActivo?.id === f.id;
-                const dateShort = formatCalendarDate(f.fechaISO);
-                return (
+          {filtersOpen && (
+            <div className="pointer-events-auto surface-hud rounded-2xl p-2.5 flex flex-col gap-2 animate-fade-in-up">
+              <div className="flex items-center gap-1.5 overflow-x-auto hud-scrollbar">
+                {[
+                  { id: 'todos', label: 'Todo el planeta' },
+                  { id: 'proximas', label: 'Próximas' },
+                  { id: 'tradicion', label: 'Tradición y cultura' },
+                  { id: 'capitales', label: 'Grandes capitales' },
+                ].map((t) => (
                   <button
-                    key={f.id}
+                    key={t.id}
                     type="button"
-                    onClick={() => handleSelectEvento(f)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#ef4444]/25 text-[#fffbeb] border-[#fbbf24] font-semibold'
-                        : 'bg-[#0b253a]/80 text-[#d9f2ec] border-[#fbbf24]/20 hover:border-[#fbbf24]/50 hover:text-[#fffbeb]'
+                    onClick={() => setFiltro(t.id)}
+                    className={`shrink-0 px-3 py-1 rounded-xl text-xs font-semibold cursor-pointer transition-colors border ${
+                      filtro === t.id
+                        ? 'bg-[#fbbf24] text-[#0b253a] border-[#fbbf24]'
+                        : 'bg-[#0b253a]/80 border-[#fbbf24]/20 text-[#d9f2ec] hover:text-[#fffbeb]'
                     }`}
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
-                    <span className="tabular-nums font-semibold">{dateShort}</span>
-                    <span className="opacity-50">·</span>
-                    <span className="max-w-36 truncate">{f.titulo}</span>
+                    {t.label}
                   </button>
-                );
-              })}
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label="Cerrar filtros de fiestas"
+                  className="ml-auto p-1 rounded-lg text-[#99cfc4] hover:text-[#fffbeb] cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="btn-secondary shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold text-[#fbbf24] cursor-pointer"
-                aria-label={`Explorar todas las ${allFestividades.length} festividades`}
-              >
-                <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                <span>Explorar todas ({allFestividades.length.toLocaleString('es-PE')})</span>
-              </button>
+              <div className="flex items-center gap-2 overflow-x-auto hud-scrollbar pb-0.5">
+                {festividadesBarra.map((f) => {
+                  const active = eventoActivo?.id === f.id;
+                  const dateShort = formatCalendarDate(f.fechaISO);
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        handleSelectEvento(f);
+                        setFiltersOpen(false);
+                      }}
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#ef4444]/25 text-[#fffbeb] border-[#fbbf24] font-semibold'
+                          : 'bg-[#0b253a]/80 text-[#d9f2ec] border-[#fbbf24]/20 hover:border-[#fbbf24]/50 hover:text-[#fffbeb]'
+                      }`}
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" strokeWidth={1.75} />
+                      <span className="tabular-nums font-semibold">{dateShort}</span>
+                      <span className="opacity-50">·</span>
+                      <span className="max-w-36 truncate">{f.titulo}</span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  className="btn-secondary shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold text-[#fbbf24] cursor-pointer"
+                  aria-label={`Explorar todas las ${allFestividades.length} festividades`}
+                >
+                  <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>Explorar todas ({allFestividades.length.toLocaleString('es-PE')})</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </header>
 
@@ -766,13 +842,14 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 3. BOTTOM-LEFT UNIFIED VERTICAL CONTAINER (Starts below header top-36 / clears mobile bottom dock cleanly!) */}
-      <aside className="pointer-events-none fixed bottom-44 sm:bottom-44 lg:bottom-4 lg:top-36 lg:justify-end left-4 right-4 sm:right-auto z-20 flex flex-col gap-2.5 max-w-xs sm:w-80">
-        <LiveFlareStream
-          bengalas={bengalas}
-          onSelectFlare={(b) => handleFlyToCoords(b.endLat, b.endLng)}
-          onReact={handleQuickReaction}
-        />
+      {/* 3. BOTTOM-LEFT SELECTED TRADITION CARD (Clean on first load; Mailbox opens from header) */}
+      <aside className="pointer-events-none fixed bottom-44 sm:bottom-44 lg:bottom-4 left-4 right-4 sm:right-auto z-20 flex flex-col gap-2 max-w-xs sm:w-80">
+        {stamps.length > 0 && (
+          <div className="pointer-events-auto self-start inline-flex items-center gap-1.5 rounded-full bg-[#082235]/90 border border-[#fbbf24]/50 px-3 py-1 text-[11px] font-bold text-[#fbbf24] shadow-md">
+            <Stamp className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Mis Estampillas: {Math.min(5, stamps.length)}/5</span>
+          </div>
+        )}
         <div className="pointer-events-auto">
           <CountdownClock
             badgeLabel={eventoActivo?.categoria || 'Celebración activa'}
@@ -786,19 +863,28 @@ export default function ArenaPage() {
         </div>
       </aside>
 
-      {/* 4. DESKTOP TOP-RIGHT RANKING */}
-      <aside className="hidden lg:block pointer-events-none fixed top-28 right-4 z-20 w-80">
-        <div className="pointer-events-auto surface-hud rounded-2xl p-4 space-y-3">
+      {/* 4. COLLAPSIBLE RANKING PANEL (Starts collapsed on ALL screen sizes for clean first glance!) */}
+      {rankingOpen && (
+        <aside className="fixed top-24 right-4 left-4 sm:left-auto sm:w-80 z-30 surface-raised rounded-2xl p-4 space-y-3 animate-fade-in-up">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-bold text-[#fbbf24]">
               Lugares con más luz hoy
             </h2>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#34d399]">
-              <span className="w-2 h-2 rounded-full bg-[#34d399]" aria-hidden="true" />
-              En vivo
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#34d399]">
+                <span className="w-2 h-2 rounded-full bg-[#34d399]" aria-hidden="true" />
+                En vivo
+              </span>
+              <button
+                type="button"
+                onClick={() => setRankingOpen(false)}
+                className="p-1 rounded-xl text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
+                aria-label="Cerrar Top Energía"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
           </div>
-
           <div className="space-y-2.5">
             {topSedes.map((item, idx) => {
               const pct = Math.round((item.energia / maxEnergia) * 100);
@@ -810,61 +896,7 @@ export default function ArenaPage() {
                   className="w-full text-left space-y-1 cursor-pointer group"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#d9f2ec] group-hover:text-[#fffbeb] truncate pr-2 transition-colors font-medium">
-                      <span className="tabular-nums font-bold text-[#fbbf24] mr-2">
-                        {idx + 1}.
-                      </span>
-                      {item.sede}
-                    </span>
-                    <span className="tabular-nums font-bold text-xs text-[#fffbeb]">
-                      {item.energia} pts
-                    </span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-[#071826] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        idx === 0
-                          ? 'bg-gradient-to-r from-[#ef4444] to-[#fbbf24]'
-                          : 'bg-[#22d3ee]/85'
-                      }`}
-                      style={{ width: `${item.energia > 0 ? Math.max(12, pct) : 0}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </aside>
-
-      {/* MOBILE / TABLET (< 1024px) RANKING DRAWER */}
-      {mobileRankingOpen && (
-        <div className="lg:hidden fixed top-28 right-4 left-4 sm:left-auto sm:w-80 z-30 surface-raised rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#fbbf24]">
-              Lugares con más luz hoy
-            </h2>
-            <button
-              type="button"
-              onClick={() => setMobileRankingOpen(false)}
-              className="p-1 rounded-xl text-[#d9f2ec] hover:text-[#fffbeb] cursor-pointer"
-              aria-label="Cerrar panel de lugares con más luz"
-            >
-              <X className="w-4 h-4" strokeWidth={1.75} />
-            </button>
-          </div>
-          <div className="space-y-2.5">
-            {topSedes.map((item, idx) => {
-              const pct = Math.round((item.energia / maxEnergia) * 100);
-              return (
-                <button
-                  key={item.sede}
-                  type="button"
-                  onClick={() => handleFlyToCoords(item.lat, item.lng)}
-                  className="w-full text-left space-y-1 cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#d9f2ec] truncate pr-2 font-medium">
+                    <span className="text-[#d9f2ec] group-hover:text-[#fffbeb] truncate pr-2 font-medium">
                       <span className="tabular-nums font-bold text-[#fbbf24] mr-2">
                         {idx + 1}.
                       </span>
@@ -888,7 +920,7 @@ export default function ArenaPage() {
               );
             })}
           </div>
-        </div>
+        </aside>
       )}
 
       {/* 5. BOTTOM INTERACTIVE WORKSHOP BAR:
@@ -909,14 +941,14 @@ export default function ArenaPage() {
             type="button"
             disabled={spinBoost || !allFestividades.length}
             onClick={handleSurpriseTrip}
-            aria-label="Viaje sorpresa: descubrir una festividad aleatoria del mundo"
-            className="btn-secondary inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-55"
+            aria-label="Ver otra tradición aleatoria del mundo"
+            className="btn-secondary inline-flex items-center gap-2 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-55"
           >
             <Shuffle
               className={`w-4 h-4 text-[#fbbf24] shrink-0 ${spinBoost ? 'animate-spin' : ''}`}
               strokeWidth={1.75}
             />
-            <span>{spinBoost ? 'Viajando...' : 'Viaje sorpresa'}</span>
+            <span>{spinBoost ? 'Viajando...' : 'Ver otra tradición'}</span>
           </button>
 
           <button
@@ -925,16 +957,16 @@ export default function ArenaPage() {
               dismissGuide();
               setLaunchOpen(true);
             }}
-            className="btn-primary inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm cursor-pointer"
+            className="btn-primary inline-flex items-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm cursor-pointer"
           >
-            <Send className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="sm:hidden">Enviar bengala</span>
-            <span className="hidden sm:inline">Enviar bengala desde tu ciudad</span>
+            <Mail className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="sm:hidden">Escribir a Santa</span>
+            <span className="hidden sm:inline">Escribir carta a Santa y lanzar bengala</span>
           </button>
         </div>
       </div>
 
-      {/* Cultural Discovery Card from Viaje sorpresa */}
+      {/* Cultural Discovery Card from Ver otra tradición */}
       <SurpriseDiscoveryCard
         evento={surpriseEvent}
         discoveredCount={Math.max(1, discoveredIds.length)}
@@ -948,12 +980,24 @@ export default function ArenaPage() {
       />
 
       {/* MODALS & FULLSCREEN z-[9999] GUARDIAN CUTSCENE */}
+      <LiveFlareStream
+        bengalas={bengalas}
+        open={mailboxOpen}
+        stampCount={stamps.length}
+        onClose={() => setMailboxOpen(false)}
+        onSelectFlare={(b) => handleFlyToCoords(b.endLat, b.endLng)}
+        onReact={handleQuickReaction}
+      />
+
       <LaunchFlareModal
         open={launchOpen}
         eventoActivo={eventoActivo}
         clientTag={clientTagRef.current}
+        stampCount={stamps.length}
         onClose={() => setLaunchOpen(false)}
-        onEvaluated={handleFlareEvaluated}
+        onCoalRejected={handleCoalRejected}
+        onFlareLaunched={launchHeroFlare}
+        onOpenMailbox={() => setMailboxOpen(true)}
       />
 
       <GuardianOutcomeOverlay

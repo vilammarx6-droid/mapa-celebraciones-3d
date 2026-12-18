@@ -221,6 +221,12 @@ CÓMO RESPONDER USANDO EL CONTEXTO REAL DEL USUARIO:
 - "motivo" (máx. 2 frases): tu respuesta directa EN PERSONAJE reaccionando a lo que escribió (si reprueba, un roast gracioso lanzándole el carbón/castigo; si aprueba, celebración épica y divertida).
 - "pistas" (2 a 3 bullets cortos): observaciones mordaces, graciosas y en personaje sobre lo que lo delató o lo que brilló (NUNCA bullets corporativos aburridos).
 - "ensenanza" (1 frase): guía divertida en personaje diciéndole exactamente qué escribir para ganar la bengala (o remate memorable si aprobó).
+- "cartaRespuesta" (objeto obligatorio si aprueba; si reprueba déjalo con cadenas vacías): carta postal cálida y personal respondiendo directamente al deseo del usuario con un guiño divertido a la tradición local de la fiesta destino (ej. Wayliya y Takanakuy en Santo Tomás, playas de Sídney, faroles de Pekín, cabalgata de Madrid):
+  * "saludo": ej. "Querida Lucía desde Lima,"
+  * "cuerpo": 2 a 4 frases cálidas, personales y con humor amable respondiendo al texto del usuario.
+  * "despedida": 1 frase entrañable y festiva.
+  * "firma": ej. "Papá Noel · Taller del Polo Norte" (o el nombre del Guardián activo si corresponde).
+  * "codigoPostal": código postal festivo corto (ej. "NP-2026-ST", "POLO-25-DEC").
 
 REGLAS ESTRICTAS DE PUNTAJE (0 a 100):
 - 0 a 24 pts (RECHAZADO): desgano ("no sé qué poner", "me da igual"), texto sin sentido, pedidos ajenos a una celebración (ej. loot de videojuegos sin espíritu festivo), spam o clichés robóticos de IA.
@@ -239,8 +245,19 @@ const RESPONSE_SCHEMA = {
     motivo: { type: Type.STRING },
     pistas: { type: Type.ARRAY, items: { type: Type.STRING } },
     ensenanza: { type: Type.STRING },
+    cartaRespuesta: {
+      type: Type.OBJECT,
+      properties: {
+        saludo: { type: Type.STRING },
+        cuerpo: { type: Type.STRING },
+        despedida: { type: Type.STRING },
+        firma: { type: Type.STRING },
+        codigoPostal: { type: Type.STRING },
+      },
+      required: ['saludo', 'cuerpo', 'despedida', 'firma', 'codigoPostal'],
+    },
   },
-  required: ['puntaje', 'esIA', 'aprobado', 'motivo', 'pistas', 'ensenanza'],
+  required: ['puntaje', 'esIA', 'aprobado', 'motivo', 'pistas', 'ensenanza', 'cartaRespuesta'],
 };
 
 function preValidateMessage(raw) {
@@ -327,11 +344,19 @@ async function handleLaunchOrEvaluate(req, res, persistOnApprove) {
   try {
     const ai = createGenAIClient();
     const guardianName = sanitizeText(body.guardian || 'Papá Noel', 40) || 'Papá Noel';
+    const espirituRaw = Number(body.espirituNavideno);
+    const espirituNavideno = Number.isFinite(espirituRaw)
+      ? Math.max(1, Math.min(10, Math.round(espirituRaw)))
+      : 8;
+    const compartirEnBuzon = body.compartirEnBuzon !== false;
+
     const prompt = `Guardián activo (habla EN PRIMERA PERSONA como este personaje): ${guardianName}
 Alias del usuario: ${cleanAlias}
+Origen del usuario: ${cleanOrigen}
 Fiesta destino: ${cleanDestino} (${cleanSede})
+Nivel de Espíritu Navideño declarado (1-10): ${espirituNavideno}/10
 Telemetría: pegó texto = ${Boolean(body.telemetria?.pegoTexto)}, segundos escribiendo = ${body.telemetria?.segundosEscritura || 'desconocido'}
-Mensaje del usuario:
+Carta / mensaje del usuario:
 """
 ${cleanMsg}
 """`;
@@ -364,9 +389,33 @@ ${cleanMsg}
       });
     }
 
-    // 4. Approved (>= 50 pts) -> Server-only authoritative write with firebase-admin!
+    // 4. Approved (>= 50 pts) -> Build clean reply letter & server-only write with firebase-admin
     const esLegendaria = puntaje >= 90;
     const puntosEnergia = esLegendaria ? 3 : 1;
+    const rawCarta = parsed.cartaRespuesta || {};
+    const sedeShort = (cleanSede.split(',')[0] || 'GLOBO')
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() || 'WLD';
+    const cartaRespuesta = {
+      saludo:
+        sanitizeText(rawCarta.saludo || '', 120) ||
+        `Querido/a ${cleanAlias} desde ${cleanOrigen},`,
+      cuerpo:
+        sanitizeText(rawCarta.cuerpo || '', 720) ||
+        sanitizeText(parsed.motivo || '', 500) ||
+        `Recibí tu carta iluminando ${cleanDestino} en ${cleanSede}. Tu deseo llegó directo al taller y encendió el cielo de esta noche.`,
+      despedida:
+        sanitizeText(rawCarta.despedida || '', 180) ||
+        'Que el calor de esta celebración te acompañe todo el año.',
+      firma:
+        sanitizeText(rawCarta.firma || '', 100) ||
+        (guardianName === 'Papá Noel'
+          ? 'Papá Noel · Taller del Polo Norte'
+          : `Papá Noel y ${guardianName}`),
+      codigoPostal:
+        sanitizeText(rawCarta.codigoPostal || '', 28) || `NP-2026-${sedeShort}`,
+    };
     let flareId = null;
 
     if (persistOnApprove) {
@@ -390,28 +439,34 @@ ${cleanMsg}
         await bootstrapFirestore();
       }
 
-      const flareRef = adminDb.collection('bengalas').doc();
-      flareId = flareRef.id;
-
       const batch = adminDb.batch();
-      batch.set(flareRef, {
-        uidHash: uid ? hashUid(uid) : 'anon',
-        alias: cleanAlias,
-        mensaje: cleanMsg,
-        origenCiudad: cleanOrigen,
-        startLat,
-        startLng,
-        endLat,
-        endLng,
-        festividadId,
-        destinoFiesta: cleanDestino,
-        destinoSede: cleanSede,
-        puntaje,
-        puntosEnergia,
-        esLegendaria,
-        clientTag: sanitizeText(body.clientTag || '', 40),
-        createdAt: FieldValue.serverTimestamp(),
-      });
+
+      if (compartirEnBuzon) {
+        const flareRef = adminDb.collection('bengalas').doc();
+        flareId = flareRef.id;
+
+        batch.set(flareRef, {
+          uidHash: uid ? hashUid(uid) : 'anon',
+          alias: cleanAlias,
+          mensaje: cleanMsg,
+          respuestaSanta: cartaRespuesta,
+          espirituNavideno,
+          origenCiudad: cleanOrigen,
+          startLat,
+          startLng,
+          endLat,
+          endLng,
+          festividadId,
+          destinoFiesta: cleanDestino,
+          destinoSede: cleanSede,
+          puntaje,
+          puntosEnergia,
+          esLegendaria,
+          guardian: guardianName,
+          clientTag: sanitizeText(body.clientTag || '', 40),
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
 
       if (festividadId) {
         const festRef = adminDb.collection('festividades').doc(festividadId);
@@ -452,9 +507,12 @@ ${cleanMsg}
       esLegendaria,
       esIA: false,
       aprobado: true,
+      compartirEnBuzon,
+      espirituNavideno,
       motivo: String(parsed.motivo || ''),
       pistas: Array.isArray(parsed.pistas) ? parsed.pistas.slice(0, 4) : [],
       ensenanza: String(parsed.ensenanza || ''),
+      cartaRespuesta,
     });
   } catch (err) {
     console.error('Gemini/Firestore launch error:', err?.message || err);

@@ -17,7 +17,7 @@ export function resolvePortadaCopy(portadaConfig, nowDate = new Date()) {
   }
 
   const defaultSubtitulo =
-    'Gira el planeta, toca cualquiera de las luces para descubrir costumbres reales o envía una bengala desde tu ciudad';
+    'Descubre cómo celebran en cada rincón del planeta y envíale tu carta a Santa en una bengala luminosa.';
 
   return {
     titulo: customTitulo || defaultTitulo,
